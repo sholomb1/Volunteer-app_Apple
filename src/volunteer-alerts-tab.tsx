@@ -14,13 +14,14 @@ import { cx } from './design';
 import { uiConfirm } from './ui-dialogs';
 import { OnCallHoursEditor } from './on-call';
 import { LastChanged } from './change-history'; // Oct 16 client: "Last changed by … · when"
+import { SteadyReminderBy } from './driver-settings'; // Dec 23 client: Text / App notification / Both
 import { OfficePauseReach } from './office-driver-app'; // Oct 14 client: same Pause + reach choice as the driver app
 import { fmtTime } from './time-format';
 import { QuietDaysPicker, liveTexting } from './quiet-days-picker'; // Oct 14 client: days for each quiet time
 
 type Data = {
   volunteer: { id: string; firstName: string | null; smsOptIn: boolean; contactChannel: string; quietStart: string | null; quietEnd: string | null;
-               steadyRemindersEnabled: boolean; doNotContact: boolean; doneRemindersEnabled: boolean; uncoveredAlerts: boolean; canBoth: boolean; status: string | null;
+               steadyRemindersEnabled: boolean; doNotContact: boolean; doneRemindersEnabled: boolean; doorTextEnabled: boolean; doorTextMode: 'once' | 'unlimited' | null; uncoveredAlerts: boolean; canBoth: boolean; status: string | null;
                appPickupTexts: string | null; appUncovered: string | null; appSteadyReminders: string | null; appReminderMinutes: string | null };
   groups: { id: number; name: string; isDefault: boolean; member: boolean; memberCount: number }[];
   steady: { id: string; label: string; time: string | null; active: boolean; reminderEnabled: boolean; reminderMinutes: number | null;
@@ -166,6 +167,19 @@ export function VolunteerAlertsTab({ volunteerId }: { volunteerId: number }) {
                 : 'Off — no text when they forget to sign in at the kiosk.'}>
           <Toggle label="Did you drop it off text" on={v.doneRemindersEnabled} disabled={busy} onChange={(on) => patch.mutate({ doneRemindersEnabled: on })} />
         </Line>
+        <Line label={'Open the front door by texting "door"'}
+              sub={!v.doorTextEnabled
+                ? 'Off — texting "door" does nothing for them.'
+                : v.doorTextMode === 'unlimited'
+                  ? 'On — within 2 hours of a pickup they can text "door" to open the front door as many times as they need.'
+                  : 'On — within 2 hours of a pickup they can text "door" to open the front door once.'}>
+          <select className={box} value={!v.doorTextEnabled ? 'off' : (v.doorTextMode || 'once')} disabled={busy}
+                  onChange={(e) => patch.mutate({ doorTextMode: e.target.value })}>
+            <option value="off">Off</option>
+            <option value="once">On — once per pickup</option>
+            <option value="unlimited">On — unlimited (within 2h)</option>
+          </select>
+        </Line>
         {/* Oct 28 client: "Send by" (Text / WhatsApp / Both) is now the App / WhatsApp / Text ticks in "Pause & how we reach them" above. */}
         {/* Oct 9 client: more than one quiet time (e.g. 1–4 PM and 11 PM–7 AM). */}
         <div className="border-b border-line py-2 last:border-b-0">
@@ -226,8 +240,8 @@ export function VolunteerAlertsTab({ volunteerId }: { volunteerId: number }) {
       </Card>
 
       <Card title="Steady pickups" help={`The steady pickups ${name} does. Changes reach the upcoming pickups within about 15 minutes.`}>
-        <Line label="Reminder texts for steady pickups"
-              sub={<>{v.steadyRemindersEnabled ? 'On — gets a text before each steady pickup.' : 'Off — no reminder texts for steady pickups.'}
+        <Line label="Reminders for steady pickups"
+              sub={<>{v.steadyRemindersEnabled ? 'On — gets a reminder before each steady pickup.' : 'Off — no reminders for steady pickups.'}
                     {asked(v.appSteadyReminders, v.appSteadyReminders === 'yes' && v.appReminderMinutes ? `, ${mins(Number(v.appReminderMinutes))} before` : '')
                       ? ` · ${asked(v.appSteadyReminders, v.appSteadyReminders === 'yes' && v.appReminderMinutes ? `, ${mins(Number(v.appReminderMinutes))} before` : '')}` : ''}</>}>
           <Toggle label="Steady reminders" on={v.steadyRemindersEnabled} disabled={busy} onChange={async (on) => {
@@ -236,6 +250,7 @@ export function VolunteerAlertsTab({ volunteerId }: { volunteerId: number }) {
                     patch.mutate({ steadyRemindersEnabled: on });
                   }} />
         </Line>
+        {v.steadyRemindersEnabled && <SteadyReminderBy volunteerId={Number(v.id)} name={name} compact disabled={busy} />}
         {d.steady.length === 0 && <div className="py-2 text-[13px] italic text-muted">Not on any steady pickup.</div>}
         {d.steady.map((s) => {
           const days = s.everyDay ? (s.days ?? []).map((x) => DAY_SHORT[x] ?? x).join(', ') : s.myDays.map((n) => DOW[n]).join(', ');

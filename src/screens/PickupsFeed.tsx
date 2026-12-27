@@ -4,7 +4,7 @@
  * Nov 3 Yakov: "Mine" is now "Active pickups"; each of the driver's active pickups
  * shows all details (contact + phone, note, Steps) right on the list.
  */
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { volunteer, getUser, type OpenPickup, type MyPickup } from '../api';
@@ -16,8 +16,32 @@ import { nyToday, driverShowsNow } from '../time-format';
 import { DriverCard, useTakePickup } from './driver-card';
 import { LoadError } from './VolunteerHome';
 import { dayText, displayPhone, telHref } from '../display';
+import { phonePositionOnce } from '../location-reporter';
 
 const FINISHED = new Set(['completed', 'delivered', 'cancelled', 'missed']);
+
+// Dec 24 owner: Open list sort — "Soonest first" (time, the old way, default) or
+// "Closest first" (distance from the driver). The choice is kept on this device.
+type OpenSort = 'soon' | 'near';
+const SORT_KEY = 'vp.openSort';
+function readSort(): OpenSort { try { return localStorage.getItem(SORT_KEY) === 'near' ? 'near' : 'soon'; } catch { return 'soon'; } }
+function saveSort(s: OpenSort) { try { localStorage.setItem(SORT_KEY, s); } catch { /* private mode */ } }
+type Spot = { lat: number; lng: number };
+/** Straight-line miles (haversine). Pickups with no saved spot → null. */
+function milesTo(here: Spot, p: OpenPickup): number | null {
+  if (p.lat == null || p.lng == null || p.lat === '' || p.lng === '') return null;
+  const lat = Number(p.lat), lng = Number(p.lng);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+  const r = Math.PI / 180;
+  const a = Math.sin((lat - here.lat) * r / 2) ** 2
+    + Math.cos(here.lat * r) * Math.cos(lat * r) * Math.sin((lng - here.lng) * r / 2) ** 2;
+  return 3958.8 * 2 * Math.asin(Math.min(1, Math.sqrt(a)));
+}
+function milesText(m: number | null): string | null {
+  if (m == null) return null;
+  return m < 10 ? `${m.toFixed(1)} mi` : `${Math.round(m)} mi`;
+}
+const whenKey = (p: OpenPickup) => `${p.scheduled_date}${p.scheduled_time ?? ''}`;
 
 export function PickupsFeed() {
   const [params, setParams] = useSearchParams();
@@ -25,7 +49,7 @@ export function PickupsFeed() {
   const tab = (params.get('tab') ?? 'available') as 'available' | 'mine';
 
   // Live-poll so a pickup another driver just took drops off within seconds.
-  const open = useQuery({ queryKey: ['open'], queryFn: volunteer.open, refetchInterval: 15_000, refetchOnWindowFocus: true, staleTime: 5_000 });
+  const open = useQuery({ queryKey: ['open'], queryFn: volunteer.open, refetchInterval: 30_000, refetchOnWindowFocus: true, staleTime: 5_000 }); // Dec 24 speed: 30 s (was 15), paused while hidden
   const mine = useQuery({ queryKey: ['mine'], queryFn: volunteer.mine, refetchOnWindowFocus: true, staleTime: 5_000 });
   const { take, busy } = useTakePickup(() => setParams({ tab: 'mine' }));
 
@@ -34,6 +58,44 @@ export function PickupsFeed() {
 
   // Trust the backend's open window (6 hours past pickup time, across midnight).
   const openGroups = useMemo(() => groupByDate(open.data?.data ?? []), [open.data]);
+
+  // Dec 24 owner: "Closest first". The phone's spot is asked for only when the driver taps it;
+  // all the math is done here on the phone (the list already has each store's lat/lng).
+  const [sort, setSort] = useState<OpenSort>(readSort);
+  const [here, setHere] = useState<Spot | null>(null);
+  const [locating, setLocating] = useState(false);
+  const [locMsg, setLocMsg] = useState('');
+  async function locate(ask: boolean) {
+    setLocating(true); setLocMsg('');
+    const pos = await phonePositionOnce(ask);
+    setLocating(false);
+    // No phone spot → the volunteer profile has only a typed home address (no map spot) to fall back on.
+    if (pos) { setHere(pos); setSort('near'); saveSort('near'); }
+    else { setSort('soon'); saveSort('soon'); setLocMsg('Turn on location to sort by distance'); }
+  }
+  // Saved "Closest first": read the spot again only if the phone already allows it (no prompt).
+  useEffect(() => { if (sort === 'near' && !here) void locate(false); }, []);
+  function pickSort(s: OpenSort) {
+    if (s === 'soon') { setSort('soon'); saveSort('soon'); setLocMsg(''); return; }
+    if (here) { setSort('near'); saveSort('near'); setLocMsg(''); return; }
+    if (!locating) void locate(true);
+  }
+  const nearList = useMemo(() => {
+    if (!here) return [];
+    const today = nyToday();
+    const tomorrow = new Date(Date.parse(today + 'T12:00:00Z') + 86400e3).toISOString().slice(0, 10);
+    return (open.data?.data ?? []).map((p) => {
+      const key = driverShowsNow(p as any) ? today : String(p.scheduled_date).slice(0, 10);
+      const day = key === today ? '' : key === tomorrow ? 'Tomorrow' : dayText(key, today);
+      return { p, mi: milesTo(here, p), day };
+    }).sort((a, b) => {
+      // no saved spot → at the end; ties (same store / both unknown) → soonest first
+      if (a.mi == null || b.mi == null) { if (a.mi != null) return -1; if (b.mi != null) return 1; }
+      else if (a.mi !== b.mi) return a.mi - b.mi;
+      return whenKey(a.p) < whenKey(b.p) ? -1 : whenKey(a.p) > whenKey(b.p) ? 1 : 0;
+    });
+  }, [open.data, here]);
+  const showNear = sort === 'near' && !!here;
   // Oct 8: Mine = not-finished first (today at the top, soonest first), then a
   // "Done" section with finished pickups, newest first.
   const { mineGroups, mineDone } = useMemo(() => {
@@ -67,17 +129,37 @@ export function PickupsFeed() {
           // Oct 9 client: a failed load says so (not "Nothing open").
           open.isError && !open.data ? <LoadError onRetry={() => open.refetch()} busy={open.isFetching} error={open.error} what="pickups" /> :
           openGroups.length === 0 ? <Empty body="Nothing open right now. We'll text you when something comes in." /> :
-          openGroups.map((g) => (
-            <section key={g.key} className="mb-2">
-              <div className="text-[13px] font-extrabold uppercase tracking-[.06em] text-muted mt-4 mb-2">{g.label}</div>
-              <div className="space-y-2.5">
-                {(g.items as OpenPickup[]).map((p) => (
-                  <DriverCard key={p.pickup_instance_id} p={p} busy={busy}
+          <>
+            {/* Dec 24 owner: 2 ways to sort the Open list */}
+            <div data-open-sort className="mt-3 flex gap-2" role="group" aria-label="Sort open pickups">
+              {([['soon', 'Soonest first'], ['near', 'Closest first']] as const).map(([k, label]) => (
+                <button key={k} onClick={() => pickSort(k)} aria-pressed={sort === k} disabled={k === 'near' && locating}
+                        className={cx('haptic flex-1 min-h-[40px] rounded-full text-[14px] font-bold border transition',
+                          sort === k ? 'bg-forest text-paper border-forest' : 'bg-paper text-forest border-line')}>
+                  {k === 'near' && locating ? 'Finding you…' : label}
+                </button>
+              ))}
+            </div>
+            {locMsg && <div data-loc-msg className="mt-2 text-[13.5px] font-bold text-[#9a7415] text-center">{locMsg}</div>}
+            {showNear ? (
+              <div className="space-y-2.5 mt-4 mb-2">
+                {nearList.map(({ p, mi, day }) => (
+                  <DriverCard key={p.pickup_instance_id} p={p} busy={busy} distance={milesText(mi)} dayHint={day}
                               onOpen={() => nav(`/pickup/open/${p.pickup_instance_id}`)} onTake={() => take(p)} />
                 ))}
               </div>
-            </section>
-          ))
+            ) : openGroups.map((g) => (
+              <section key={g.key} className="mb-2">
+                <div className="text-[13px] font-extrabold uppercase tracking-[.06em] text-muted mt-4 mb-2">{g.label}</div>
+                <div className="space-y-2.5">
+                  {(g.items as OpenPickup[]).map((p) => (
+                    <DriverCard key={p.pickup_instance_id} p={p} busy={busy} distance={here ? milesText(milesTo(here, p)) : null}
+                                onOpen={() => nav(`/pickup/open/${p.pickup_instance_id}`)} onTake={() => take(p)} />
+                  ))}
+                </div>
+              </section>
+            ))}
+          </>
         ) : (
           mine.isLoading ? <FeedSkeleton /> :
           mine.isError && !mine.data ? <LoadError onRetry={() => mine.refetch()} busy={mine.isFetching} error={mine.error} what="your pickups" /> :

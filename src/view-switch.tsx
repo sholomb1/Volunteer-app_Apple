@@ -12,7 +12,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { api, canPreviewDispatcher, getRealUser, getToken, isDispatcherPreview, setAuth, setDispatcherPreview, type AuthUser } from './api';
+import { fetchMeShared, canPreviewDispatcher, getRealUser, getToken, isDispatcherPreview, setAuth, setDispatcherPreview, type AuthUser } from './api';
 
 export type ViewMode = 'office' | 'driver';
 const OFFICE_ROLES = ['admin', 'staff', 'coordinator', 'dispatcher'];
@@ -64,7 +64,7 @@ export function useDriverLink(user: AuthUser | null): number | null {
   const office = !!user && OFFICE_ROLES.includes(String(user.role ?? '').toLowerCase());
   const q = useQuery({
     queryKey: ['auth-me-driver-link', user?.id ?? null],
-    queryFn: () => api<{ user: AuthUser }>('/api/auth/me'),
+    queryFn: () => fetchMeShared(), // Dec 24 speed: the same one /auth/me as the rest of the page
     enabled: office, staleTime: 5 * 60_000, retry: 0,
   });
   const fresh = q.data?.user ? (q.data.user.driverProfileId ?? null) : undefined;

@@ -26,15 +26,15 @@ export function Chat() {
   const nav = useNavigate();
   const mine = useQuery({ queryKey: ['mine'], queryFn: volunteer.mine });
   const office = useQuery({ queryKey: ['dm-office'], queryFn: dm.office });
-  const unread = useQuery({ queryKey: ['dm-unread'], queryFn: dm.unread, refetchInterval: 20_000 });
+  const unread = useQuery({ queryKey: ['dm-unread'], queryFn: dm.unread, refetchInterval: 30_000, refetchOnWindowFocus: true }); // Dec 24 speed: 30 s on the chat list (was 20); an open chat checks every 10 s
   const unreadByPeer = (unread.data?.data?.byPeer ?? []).reduce(
     (acc, r) => { acc[Number(r.peerUserId)] = r.unread; return acc; }, {} as Record<number, number>);
   // Last-message previews + unread per DM peer (office) and per pickup chat.
-  const threads = useQuery({ queryKey: ['dm-threads'], queryFn: dm.threads, refetchInterval: 20_000 });
+  const threads = useQuery({ queryKey: ['dm-threads'], queryFn: dm.threads, refetchInterval: 30_000, refetchOnWindowFocus: true });
   const threadByPeer = (threads.data?.data?.threads ?? []).reduce(
     (acc, t) => { acc[Number(t.peerUserId)] = t; return acc; },
     {} as Record<number, { lastBody: string; lastAt: string; lastFromMe: boolean; unread: number }>);
-  const chatSum = useQuery({ queryKey: ['pickup-chat-summary'], queryFn: volunteer.chatSummary, refetchInterval: 20_000 });
+  const chatSum = useQuery({ queryKey: ['pickup-chat-summary'], queryFn: volunteer.chatSummary, refetchInterval: 30_000, refetchOnWindowFocus: true });
   const sumByPickup = (chatSum.data?.data?.byPickup ?? []).reduce(
     (acc, s) => { acc[Number(s.pickupInstanceId)] = s; return acc; },
     {} as Record<number, { lastBody: string; lastAt: string; unread: number }>);

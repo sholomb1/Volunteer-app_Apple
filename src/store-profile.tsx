@@ -7,11 +7,13 @@
  */
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { api, decodeEnc, loadFailText } from './api';
+import { api, decodeEnc, loadFailText, canOfficeOnly, getUser } from './api';
 import { Tip } from './design';
 import { fmtDay, fmtTimeEastern } from './time-format';
-import { dayText, dayWord, todayYmd, whenAt, whenText } from './display'; // Oct 23 client: same style everywhere
-import { Name, StatusPill } from './display-ui';
+import { dayText, dayWord, todayYmd, whenAt, whenText, displayPhone } from './display'; // Oct 23 client: same style everywhere
+import { Name, StatusPill, Phone } from './display-ui';
+import { uiConfirm } from './ui-dialogs';
+import { callNumber } from './office-phone'; // Dec 24 client: Call through the office phone (same as other Call buttons)
 import { ResponseTimeLine } from './response-times'; // Oct 11 client: how fast a driver takes their pickups
 import { steadyTimeText } from './candle-time'; // Oct 23 client
 
@@ -151,6 +153,57 @@ function StoreTextSwitches({ supplierId }: { supplierId: number }) {
   );
 }
 
+// Dec 24 client: "save every number, and make it very clear where each came from." Every number that reached us
+// for this store besides its main one (a pickup's number, a backup contact, an old main number), each with its
+// source line, a Call link and a remove (x) for the office. Office only: GET/DELETE /api/suppliers/:id/other-phones.
+type OtherPhone = { phone: string; name: string | null; source: string; at: string };
+type OtherPhones = { main: { phone: string; source: string | null } | null; others: OtherPhone[] };
+export function StoreOtherNumbers({ supplierId }: { supplierId: number }) {
+  const qc = useQueryClient();
+  const key = ['sup-other-phones', supplierId];
+  const q = useQuery({ queryKey: key, queryFn: () => api<{ data: OtherPhones }>(`/api/suppliers/${supplierId}/other-phones`), staleTime: 60_000 });
+  const rm = useMutation({
+    mutationFn: (phone: string) => api<{ data: OtherPhones }>(`/api/suppliers/${supplierId}/other-phones/${phone}`, { method: 'DELETE' }),
+    onSuccess: (r) => qc.setQueryData(key, { data: r.data }),
+  });
+  const v = q.data?.data;
+  if (!v || (!v.others.length && !v.main?.source)) return null; // nothing extra to show
+  const canRemove = canOfficeOnly(getUser()?.role);
+  return (
+    <div data-other-numbers>
+      <H>Other numbers</H>
+      {v.main?.source && (
+        <div className="mb-1.5 text-[12px] text-muted">
+          Main number <Phone phone={v.main.phone} className="font-bold text-forest hover:underline" />: {v.main.source}
+        </div>
+      )}
+      {v.others.length === 0 ? <div className="text-[12.5px] text-muted">No other numbers.</div> : (
+        <ul className="divide-y divide-line rounded-[12px] border border-line bg-paper">
+          {v.others.map((n) => (
+            <li key={n.phone} className="flex items-start gap-2 px-3 py-2" data-other-number={n.phone}>
+              <div className="min-w-0 flex-1">
+                <div className="text-[13.5px]">
+                  <Phone phone={n.phone} className="font-bold text-forest hover:underline" />
+                  {n.name && <span className="text-ink"> · <Name>{n.name}</Name></span>}
+                </div>
+                <div className="text-[11.5px] text-muted leading-snug">{n.source}{n.at ? ` · saved ${fmtDay(n.at)}` : ''}</div>
+              </div>
+              <button type="button" onClick={() => callNumber(n.phone)} aria-label={`Call ${displayPhone(n.phone)}`}
+                      className="haptic shrink-0 rounded-full border border-line px-2.5 py-1 text-[12px] font-bold text-forest hover:bg-cream">📞 Call</button>
+              {canRemove && (
+                <button type="button" disabled={rm.isPending} aria-label="Remove this number" title="Remove this number"
+                        onClick={() => { void uiConfirm(`Remove ${displayPhone(n.phone)} from this store's other numbers?`, { okLabel: 'Remove', cancelLabel: 'Go back' }).then((ok) => { if (ok) rm.mutate(n.phone); }); }}
+                        className="haptic shrink-0 grid h-7 w-7 place-items-center rounded-full text-muted hover:bg-cream hover:text-clay disabled:opacity-40">×</button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {rm.isError && <div className="mt-1 text-[11.5px] text-clay">{loadFailText("Couldn't remove", rm.error)}</div>}
+    </div>
+  );
+}
+
 /** Store profile "Overview" tab: At a glance + stats + drivers + days + steady schedule + texts + events. */
 export function StoreProfileOverview({ supplierId }: { supplierId: number }) {
   const q = useQuery({
@@ -201,6 +254,8 @@ export function StoreProfileOverview({ supplierId }: { supplierId: number }) {
           <Tip text={`Middle value over ${d.minutesToDriverBasis} one-time / posted pickup${d.minutesToDriverBasis === 1 ? '' : 's'} in the last 30 days: from posting to the first driver taking it.`} /></>}
         {d.storeApp?.hasLogin && <> · store app {d.storeApp.lastOpenedAt ? <>opened <b className="text-ink">{fmtDay(d.storeApp.lastOpenedAt)}</b></> : 'never opened'}</>}
       </div>
+
+      <StoreOtherNumbers supplierId={supplierId} />{/* Dec 24 client */}
 
       <div className="grid gap-4 md:grid-cols-2">
         <div>

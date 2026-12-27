@@ -373,7 +373,7 @@ function InteractionFormModal({ row, lockContact, onClose, onDone }: {
             <div className="text-[11.5px] font-extrabold uppercase tracking-[.06em] text-muted mb-1.5">Contact</div>
             <div className="flex gap-2 mb-2">
               <Pill label="Volunteer" active={targetType === 'volunteer'} onClick={() => { setTType('volunteer'); setTId(''); }} />
-              <Pill label="Supplier"  active={targetType === 'supplier'}  onClick={() => { setTType('supplier');  setTId(''); }} />
+              <Pill label="Store"  active={targetType === 'supplier'}  onClick={() => { setTType('supplier');  setTId(''); }} />
             </div>
             <select value={targetId === '' ? '' : String(targetId)}
                     onChange={(e) => setTId(e.target.value ? Number(e.target.value) : '')}

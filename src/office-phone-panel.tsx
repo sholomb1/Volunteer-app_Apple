@@ -8,6 +8,7 @@
  * API: GET /api/admin/pbx, PUT/DELETE /api/admin/pbx/connection, POST /api/admin/pbx/test,
  *      GET /api/admin/pbx/lists, PUT /api/admin/pbx/settings, POST /api/admin/pbx/subscribe.
  */
+import { DoorSettingsCard } from './door'; // Nov 16 client
 import { dispatchLine } from './dispatch-line'; // Nov 4 client: "(ext. 103)"
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -180,7 +181,7 @@ export function OfficePhonePanel() {
         <h3 className={h3}>Calls from the app</h3>
         <p className="text-[12.5px] text-muted">
           One shared dispatch line — {dispatchLine(v.dispatchExt).full}: whoever is dispatching uses it. When anyone in the office presses 📞 Call, the dispatch
-          line rings first; pick it up and it calls the person, who sees the office number.
+          line rings THEIR OWN cell first (for about a minute, then it goes back to the dispatcher); pick it up and it calls the person, who sees the office number.
         </p>
         <label className="block space-y-1">
           <span className="text-[12.5px] font-bold text-ink">Dispatch extension</span>
@@ -206,6 +207,8 @@ export function OfficePhonePanel() {
 
       {v.connected && <FwdKeyCard />}{/* Nov 2 client: second key (forwarding) */}
       {v.connected && <DispatchForwardCard setup />}{/* Nov 2 client; Nov 5 client: the admin forwarding controls live here now */}
+      {(v.connected || v.sandbox) && <ContactsSyncCard />}{/* Nov 15 client: app names -> Reliable contacts */}
+      <DoorSettingsCard />{/* Nov 16 client: Open door button */}
 
       <section className={cx(box, !v.connected && 'opacity-60')}>
         <h3 className={h3}>Phone events into the app</h3>
@@ -232,5 +235,69 @@ export function OfficePhonePanel() {
 
       {v.sandbox && <p className="text-[12px] text-muted">Test site: a 📞 Call through the dispatch line ({dispatchLine(v.dispatchExt).short}) always dials the sandbox phone, whatever number you pressed.</p>}
     </div>
+  );
+}
+
+// Nov 15 client: "whichever names we have saved … have them saved as a contact" in Reliable.
+type SyncView = { on: boolean; pbId: number | null; pbName: string | null; lastRun: string | null; sandbox: boolean; total: number; inReliable: number; waiting: number;
+  last: { added: number; updated: number; already: number; left: number; failed: number; error: string | null } | null;
+  groups: { office: number; people: number; stores: number; families: number } };
+function ContactsSyncCard() {
+  const qc = useQueryClient();
+  const q = useQuery({ queryKey: ['pbx-contacts'], queryFn: () => api<{ data: SyncView }>('/api/admin/pbx/contacts'), refetchInterval: 30_000 });
+  const d = q.data?.data;
+  const books = useQuery({ queryKey: ['pbx-phonebooks'], enabled: !!d && !d.sandbox, staleTime: 5 * 60_000,
+    queryFn: () => api<{ data: { ok: boolean; books: Array<{ id: number; name: string }>; error: string | null } }>('/api/admin/pbx/phonebooks') });
+  const [msg, setMsg] = useState<string | null>(null);
+  const save = useMutation({
+    mutationFn: (b: { on?: boolean; pbId?: number | null; pbName?: string | null }) => api('/api/admin/pbx/contacts', { method: 'PUT', body: JSON.stringify(b) }),
+    onSuccess: () => { setMsg('Saved.'); qc.invalidateQueries({ queryKey: ['pbx-contacts'] }); },
+    onError: (e: any) => setMsg(e?.body?.error ?? errText(e)),
+  });
+  const send = useMutation({
+    mutationFn: () => api<{ data: any }>('/api/admin/pbx/contacts/send-now', { method: 'POST', body: '{}' }),
+    onSuccess: (r) => {
+      const x = r.data;
+      setMsg(x.started ? 'Sending to Reliable… this can take a few minutes. The numbers below update by themselves.'
+        : x.dry ? `Test site: nothing sent. On the live site this would send ${x.left} contact${x.left === 1 ? '' : 's'}.`
+        : x.busy ? 'Already sending. Check back in a few minutes.' : (x.error ?? 'Didn’t start.'));
+      qc.invalidateQueries({ queryKey: ['pbx-contacts'] });
+    },
+    onError: (e: any) => setMsg(e?.body?.error ?? errText(e)),
+  });
+  if (!d) return null;
+  const list = books.data?.data?.books ?? [];
+  const L = d.last;
+  return (
+    <section className={box} data-pbx-contacts>
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h3 className={h3}>📇 Our names in Reliable</h3>
+          <p className="text-[12.5px] text-muted mt-0.5">Sends the app’s names to a Reliable phonebook, so calls and texts in Reliable show who it is. Once a day, plus Send now.
+            Contacts you already have in Reliable are never changed, and nothing is deleted.</p>
+        </div>
+        <button type="button" role="switch" aria-checked={d.on} disabled={save.isPending || (!d.on && !d.pbId)} onClick={() => save.mutate({ on: !d.on })}
+                className={cx('shrink-0', btn, d.on ? 'bg-forest text-paper border-forest' : 'bg-paper text-muted border-line')}>{d.on ? 'On' : 'Off'}</button>
+      </div>
+      <p className="text-[13px] text-ink">{d.total} names with a phone: {d.groups.people} drivers &amp; dispatchers, {d.groups.office} office, {d.groups.stores} stores, {d.groups.families} families.
+        {' '}<b>{d.inReliable}</b> added to Reliable so far{d.waiting ? `, ${d.waiting} still to send` : ''}.</p>
+      <label className="block space-y-1">
+        <span className="text-[12.5px] font-bold text-ink">Reliable phonebook</span>
+        <select className={cx(input, 'max-w-[320px]')} disabled={d.sandbox || save.isPending} value={d.pbId ?? ''}
+                onChange={(e) => { const id = Number(e.target.value) || null; save.mutate({ pbId: id, pbName: list.find((b) => b.id === id)?.name ?? null }); }}>
+          <option value="">{d.sandbox ? 'Test site: pick it on the live site' : books.isLoading ? 'Loading…' : 'Pick the phonebook'}</option>
+          {d.pbId && !list.some((b) => b.id === d.pbId) && <option value={d.pbId}>{d.pbName ?? 'Saved phonebook'}</option>}
+          {list.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+        </select>
+        {books.data?.data?.error && !d.sandbox && <span className="block text-[12px] text-clay">{books.data.data.error}</span>}
+      </label>
+      <p className="text-[12px] text-muted">Names look like “Yoel Cohen, volunteer #42”, “The Hive, store”, “Name, family”.</p>
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="button" disabled={send.isPending || (!d.sandbox && !d.pbId)} onClick={() => send.mutate()} className={cx(btn, 'bg-forest text-paper border-forest')}>{send.isPending ? 'Starting…' : 'Send now'}</button>
+        {d.lastRun && <span className="text-[12px] text-muted">Last sent {fmtWhen(d.lastRun)}{L ? `: ${L.added} added, ${L.updated} updated, ${L.already} already in Reliable${L.failed ? `, ${L.failed} failed` : ''}${L.left ? `, ${L.left} next time` : ''}.` : '.'}</span>}
+      </div>
+      {L?.error && <p className="text-[12.5px] text-clay">{L.error}</p>}
+      {msg && <p className="text-[12.5px] text-ink">{msg}</p>}
+    </section>
   );
 }

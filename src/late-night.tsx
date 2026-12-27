@@ -20,6 +20,7 @@ import { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from './api';
+import { choiceWords } from './send-how'; // Nov 9 client: how a scheduled announcement goes out
 import { uiConfirm } from './ui-dialogs';
 
 /** Late night = 10 PM … */
@@ -118,8 +119,9 @@ export function NightPrompt({ info, schedulable, busy, err, onSendNow, onSchedul
     onSchedule(iso);
   };
   const btn = 'haptic w-full rounded-[10px] px-3 py-2 text-[13.5px] font-bold disabled:opacity-50';
+  // Nov 17 client: was z-90, hidden behind the pickup window (z-2000), so Send did nothing
   return createPortal(
-    <div data-night-prompt className="fixed inset-0 z-[90] grid place-items-center bg-black/35 p-4" onClick={(e) => { e.stopPropagation(); if (e.target === e.currentTarget && !busy) onCancel(); }}>
+    <div data-night-prompt className="fixed inset-0 z-[5000] grid place-items-center bg-black/35 p-4" onClick={(e) => { e.stopPropagation(); if (e.target === e.currentTarget && !busy) onCancel(); }}>
       <div role="dialog" aria-modal="true" aria-label={title} className="w-full max-w-[380px] space-y-3 rounded-[16px] border border-line bg-paper p-4 shadow-xl">
         <div className="flex items-start gap-2">
           <span className="text-[22px] leading-none" aria-hidden>{shabbos ? '🕯' : '🌙'}</span>
@@ -305,6 +307,7 @@ export function OfficeScheduledRow({ s, onCancelGroup, onChanged }: { s: any; on
     <div className="flex items-center gap-2 text-[12px]">
       <span className="whitespace-nowrap font-bold text-forest">{whenLabel(s.send_at)}</span>
       <span className="min-w-0 flex-1 truncate text-ink">{s.body}</span>
+      {s.sendHow && <span className="whitespace-nowrap rounded-full border border-line px-2 py-0.5 text-[10.5px] font-bold text-muted">{choiceWords(s.sendHow)}</span>}{/* Nov 9 client */}
       <button onClick={() => onCancelGroup(Number(s.id))} className="haptic rounded px-2 py-0.5 text-[11px] font-bold text-clay hover:bg-clay/10">Cancel</button>
     </div>
   );

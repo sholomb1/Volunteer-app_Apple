@@ -28,12 +28,14 @@ export function useForward(enabled = true) {
 export function DispatchingNowButton({ className, msgClassName }: { className?: string; msgClassName?: string }) {
   const qc = useQueryClient();
   const dl = useDispatchLine();
+  const fq = useForward(); // Nov 17 client: admins only ("he should not have access to do that")
   const [msg, setMsg] = useState<string | null>(null);
   const m = useMutation({
     mutationFn: () => api<{ data: { now: string; until: string | null } }>('/api/pbx/forward', { method: 'POST', body: JSON.stringify({ me: true }) }),
     onSuccess: (r) => { setMsg(`Dispatch calls (${dl.short}) now go to ${r.data.now}${r.data.until ? ` until ${when(r.data.until)}` : ''}.`); qc.invalidateQueries({ queryKey: KEY }); },
     onError: (e: any) => setMsg(e?.body?.error || e?.message || "Couldn't switch."),
   });
+  if (!fq.data?.data?.isAdmin) return null;
   return (
     <span className="inline-flex flex-col gap-1">
       <button type="button" disabled={m.isPending} onClick={() => m.mutate()} title={`Forward the dispatch line, ${dl.full}, to my cell until the next shift`}
@@ -53,19 +55,20 @@ export function ForwardOffButton({ className, msgClassName }: { className?: stri
   const v = q.data?.data as any;
   const m = useMutation({
     mutationFn: () => api<{ data: { now: string } }>('/api/pbx/forward', { method: 'POST', body: JSON.stringify({ off: true }) }),
-    onSuccess: () => { setMsg(`Forwarding is off. Calls to ${dl.short} follow the rules set in the Reliable app.`); qc.invalidateQueries({ queryKey: KEY }); },
+    onSuccess: () => { setMsg(`Forwarding is off. No cell rings now, only the dispatch line (${dl.short}).`); qc.invalidateQueries({ queryKey: KEY }); },
     onError: (e: any) => setMsg(e?.body?.error || e?.message || "Couldn't turn it off."),
   });
   const lg = useLeaveGuard();
   const s = v?.state;
   const on = !!s?.number;
   const mine = !!v?.myPhone && v.myPhone === s?.number;
-  if (!on || !(v?.isAdmin || mine)) return msg ? <span className={msgClassName ?? 'text-[12px] text-ink'}>{msg}</span> : null;
+  void mine; // Nov 17 client: admins only now
+  if (!on || !v?.isAdmin) return msg ? <span className={msgClassName ?? 'text-[12px] text-ink'}>{msg}</span> : null;
   return (
     <span className="inline-flex flex-col gap-1">
       {lg.dialog}
       <button type="button" disabled={m.isPending}
-              onClick={() => lg.guard(() => m.mutate(), () => { if (window.confirm(`Turn forwarding off? No cell rings: dispatch calls (${dl.short}) will follow the rules set in the Reliable app.`)) m.mutate(); })}
+              onClick={() => lg.guard(() => m.mutate(), () => { if (window.confirm(`Turn forwarding off? No cell rings, only the dispatch line (${dl.short}).`)) m.mutate(); })}
               className={className ?? `${btn} border-line text-ink bg-paper`}>Turn forwarding off</button>
       {msg && <span className={msgClassName ?? 'text-[12px] text-ink'}>{msg}</span>}
     </span>

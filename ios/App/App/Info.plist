@@ -2,12 +2,12 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-    <key>CAPACITOR_DEBUG</key>
+	<key>CAPACITOR_DEBUG</key>
 	<string>$(CAPACITOR_DEBUG)</string>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
 	<key>CFBundleDisplayName</key>
-        <string>Zeh L'Zeh Rescue</string>
+	<string>Zeh L'Zeh Rescue</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -19,21 +19,21 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>$(MARKETING_VERSION)</string>
+	<string>1.0.48</string>
 	<key>CFBundleVersion</key>
-	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<string>15</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
-	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Zeh L'Zeh Rescue uses your location to show food-rescue pickups near you and to let the office see where drivers are while they're on an active pickup. Location sharing is opt-in and only active while the app is open.</string>
-	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
-	<string>Zeh L'Zeh Rescue uses your location to show food-rescue pickups near you and to let the office see where drivers are while they're on an active pickup. Location sharing is opt-in and only active while the app is open.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Zeh L'Zeh Rescue uses the camera so drivers can attach a proof photo when they pick up or deliver food, and so suppliers can take a photo of the food they're posting for pickup. Camera access is only requested when you tap Take Photo.</string>
-	<key>NSPhotoLibraryUsageDescription</key>
-	<string>Zeh L'Zeh Rescue lets you choose an existing photo from your library to attach to a pickup or supplier post instead of taking a new one. Photos are only accessed when you tap Add a Photo.</string>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>Zeh L'Zeh Rescue uses your location to show food-rescue pickups near you and to let the office see where drivers are while they're on an active pickup. Location sharing is opt-in and only active while the app is open.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Zeh L'Zeh Rescue uses your location to show food-rescue pickups near you and to let the office see where drivers are while they're on an active pickup. Location sharing is opt-in and only active while the app is open.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>Zeh L'Zeh Rescue saves receipts and shipping labels to your photo library when you tap Save.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Zeh L'Zeh Rescue lets you choose an existing photo from your library to attach to a pickup or supplier post instead of taking a new one. Photos are only accessed when you tap Add a Photo.</string>
 	<key>UILaunchStoryboardName</key>
 	<string>LaunchScreen</string>
 	<key>UIMainStoryboardFile</key>

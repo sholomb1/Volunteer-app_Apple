@@ -125,7 +125,7 @@ export function SendDriverNumbersModal({ selectedIds, onClose }: { selectedIds: 
                   <div data-driver-numbers-sample className="mt-1 whitespace-pre-wrap text-[13.5px] text-ink">
                     {loading && !preview ? 'Loading…' : preview?.sample ? `“${preview.sample.text}”` : 'Nobody to text.'}
                   </div>
-                  {preview?.sample && <div className="mt-1 text-[11.5px] text-muted">Each driver gets his own first name and number.</div>}
+                  {preview?.sample && <div className="mt-1 text-[11.5px] text-muted">Each driver gets their own first name and number.</div>}
                 </div>
                 {preview && (
                   <div data-driver-numbers-count className="text-[13.5px] text-ink">

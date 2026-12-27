@@ -75,8 +75,56 @@ export function fmtDateTimeFull(iso: string | Date | null | undefined): string {
 /** Today's date (YYYY-MM-DD) anchored to New York. Use this instead of
  *  `new Date().toISOString().slice(0, 10)` — that reports UTC, which rolls
  *  the day over at 8 PM NY (EDT) / 7 PM NY (EST). */
+/** Dec 23 bug: a pickup's date + wall time ("14:00", New York) as a real moment (ms), whatever the phone's time zone.
+ *  The NY offset is cached per date + hour (speed: the Live Board calls this for every pickup). NaN if no date. */
+const nyOffCache = new Map<string, number>();
+const nyOffAt = (ms: number): number => {
+  const k = new Date(ms).toISOString().slice(0, 13);
+  let off = nyOffCache.get(k);
+  if (off === undefined) {
+    off = Date.parse(new Date(ms).toLocaleString('sv-SE', { timeZone: TZ }).replace(' ', 'T') + 'Z') - ms;
+    nyOffCache.set(k, off);
+  }
+  return off;
+};
+export function nyWallMs(date: string | null | undefined, time?: string | null): number {
+  const d = String(date ?? '').slice(0, 10);
+  const m = /^(\d{1,2}):(\d{2})(?::(\d{2}))?/.exec(String(time || '00:00:00'));
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || !m) return NaN;
+  const asUtc = Date.parse(`${d}T${m[1]!.padStart(2, '0')}:${m[2]}:${m[3] ?? '00'}Z`);
+  if (!Number.isFinite(asUtc)) return NaN;
+  const first = asUtc - nyOffAt(asUtc);
+  return asUtc - nyOffAt(first); // second pass: right across the DST change
+}
 export function nyToday(): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: TZ }).format(new Date());
+}
+
+// Dec 24 bug: older screens built times from the phone's own clock (a phone set to another time zone showed and
+// saved the wrong times). These give the New York wall clock of a moment, whatever the phone's time zone.
+const nyWallFmt = new Intl.DateTimeFormat('sv-SE', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+/** A moment (ISO, ms or Date) → New York 'YYYY-MM-DD HH:MM'. '' if not a time. */
+export function nyWallAt(t: string | number | Date | null | undefined): string {
+  if (t == null || t === '') return '';
+  const d = t instanceof Date ? t : new Date(t);
+  return Number.isNaN(d.getTime()) ? '' : nyWallFmt.format(d).replace('T', ' ').slice(0, 16);
+}
+/** A moment → its New York day 'YYYY-MM-DD'. */
+export const nyDayOf = (t: string | number | Date | null | undefined): string => nyWallAt(t).slice(0, 10);
+/** A moment → its New York time 'HH:MM' (24-hour). */
+export const nyHmOf = (t: string | number | Date | null | undefined): string => nyWallAt(t).slice(11, 16);
+/** A moment → its New York hour (0–23). NaN if not a time. */
+export const nyHourOf = (t: string | number | Date | null | undefined): number => { const s = nyWallAt(t); return s ? Number(s.slice(11, 13)) : NaN; };
+/** A date-time box value 'YYYY-MM-DDTHH:MM' read as New York time → ISO. '' if not filled in. */
+export function nyInputToIso(v: string | null | undefined): string {
+  const s = String(v ?? '');
+  const ms = nyWallMs(s.slice(0, 10), s.slice(11, 16));
+  return Number.isFinite(ms) ? new Date(ms).toISOString() : '';
+}
+/** Today in New York, as a phone-local Date at midnight (the week calendars step day by day from it). */
+export function nyTodayLocal(): Date {
+  const [y, m, d] = nyToday().split('-').map(Number);
+  return new Date(y!, (m ?? 1) - 1, d ?? 1);
 }
 
 // Oct 13 client: "It shouldn't show a time if it's in the queue waiting — it's a pickup from now.

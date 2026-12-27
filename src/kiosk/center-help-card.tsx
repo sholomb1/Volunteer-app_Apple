@@ -16,6 +16,7 @@
 import { useEffect, useState } from 'react';
 import { kiosk, type CenterCard } from './kiosk-api';
 import { TapButton } from './tap-button';
+import { isOfflineError, newRequestId, queueJob } from './offline-outbox'; // Dec 24 client: keeps working when Wi-Fi drops
 
 const TZ = 'America/New_York';
 const BTN_PRIMARY = 'rounded-[22px] bg-forest text-paper font-extrabold inline-flex items-center justify-center gap-3 shadow-[0_6px_0_#1E3F29] disabled:opacity-35 disabled:shadow-none active:translate-y-[2px]';
@@ -68,20 +69,77 @@ export function CenterChoice({ name, card, P, onFood, onCenter }: { name: string
   );
 }
 
-type Done = { did: 'in' | 'out'; at: string; minutes?: number; groupSize?: number };
+export type CenterDone = { did: 'in' | 'out'; at: string; minutes?: number; groupSize?: number; offline?: boolean }; // offline = saved on the tablet, sent later
+type Done = CenterDone;
+
+/** Dec 24 client (owner): "45 min", "1 hour", "2 hours 15 min". */
+export function helpedText(min: number): string {
+  const m = Math.max(0, Math.round(min));
+  const h = Math.floor(m / 60), r = m % 60;
+  if (h === 0) return `${r} min`;
+  return `${h} ${h === 1 ? 'hour' : 'hours'}${r ? ` ${r} min` : ''}`;
+}
+
+/**
+ * Dec 24 client (owner): Help in the Center, no center help shift today (never "not on the schedule"):
+ * "You don't have a shift today. Would you like to sign in?" [Yes, sign me in] [No, go back].
+ * Yes = punch in (unscheduled: true; the office sees it was without a shift).
+ */
+export function CenterNoShiftAsk({ secret, volunteerId, P, topbar, onSignedIn, onBack }: {
+  secret: string; volunteerId: number; P: boolean; topbar: React.ReactNode;
+  onSignedIn: (done: CenterDone, card: CenterCard | null) => void; onBack: () => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  async function yes() {
+    if (busy) return;
+    setBusy(true); setErr(null);
+    const id = newRequestId(), body = { volunteerId, action: 'in' as const, unscheduled: true }, at = Date.now();
+    try {
+      const r = await kiosk.centerPunch(secret, { ...body, clientRequestId: id });
+      if (r.data.did === 'in' || r.data.did === 'already-in') onSignedIn({ did: 'in', at: r.data.at ?? new Date().toISOString() }, r.data.center ?? null);
+      else setErr('Something went wrong. Please try again.');
+    } catch (e: any) {
+      // Dec 24 client: no internet → saved on this tablet, sent (once) when it's back, with the time they tapped.
+      if (isOfflineError(e)) { queueJob('punch', id, body, at); onSignedIn({ did: 'in', at: new Date(at).toISOString(), offline: true }, null); return; }
+      setErr(e?.body?.message || e?.message || 'Something went wrong. Please try again.');
+    }
+    finally { setBusy(false); }
+  }
+  return (
+    <>
+      {topbar}
+      <div data-kiosk-center-noshift className={`flex-1 min-h-0 flex flex-col items-center justify-center text-center ${P ? 'px-10 pb-20' : 'px-20 pb-10'}`}>
+        <div className="w-[132px] h-[132px] rounded-full bg-sage grid place-items-center text-[72px] shadow-[0_0_0_16px_#E5EEE2] overflow-hidden" aria-hidden><img src={`${(import.meta as any).env?.BASE_URL ?? '/'}kiosk-volunteer-box.png`} alt="" className="h-full w-full object-cover" />{/* Dec 24 Yakov: volunteer with a box, not a broom */}</div>
+        <div className={`${H1} ${P ? 'text-[48px]' : 'text-[50px]'} mt-[40px] max-w-[760px]`}>You don't have a shift today.</div>
+        <div className="text-[34px] font-extrabold text-ink mt-4">Would you like to sign in?</div>
+        <div className={`flex gap-5 mt-[44px] ${P ? 'flex-col w-full' : 'w-[860px]'}`}>
+          <TapButton onTap={() => void yes()} disabled={busy} className={`${BTN_PRIMARY} ${P ? 'w-full' : 'flex-1'} h-[104px] text-[32px] px-4`} downClass="scale-[.99]">
+            {busy ? 'One moment…' : 'Yes, sign me in'}
+          </TapButton>
+          <TapButton onTap={onBack} disabled={busy} className={`${BTN_OUTLINE} ${P ? 'w-full' : 'flex-1'} h-[104px] text-[30px] px-4`} downClass="!bg-sage">
+            No, go back
+          </TapButton>
+        </div>
+        {err && <div className="text-clay text-[22px] font-bold text-center bg-clay/10 rounded-[16px] py-3 px-5 mt-6">{err}</div>}
+      </div>
+    </>
+  );
+}
 
 /** The center help card: status, Punch in / Punch out, Your shifts, Recent activity. */
-export function CenterHelpScreen({ secret, volunteerId, firstName, card, P, onCard, onFood, onFinish, onFeedback, topbar }: {
+export function CenterHelpScreen({ secret, volunteerId, firstName, card, P, onCard, onFood, onFinish, onFeedback, topbar, initialDone }: {
   secret: string; volunteerId: number; firstName: string; card: CenterCard; P: boolean;
   onCard: (c: CenterCard) => void; onFood: () => void; onFinish: () => void; onFeedback?: () => void;
   topbar: React.ReactNode;
+  initialDone?: CenterDone | null; // Dec 24: signed in from "You don't have a shift today" → straight to the thank-you
 }) {
   const [asking, setAsking] = useState(false);
   const [group, setGroup] = useState(1);
   const [typed, setTyped] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const [done, setDone] = useState<Done | null>(null);
+  const [done, setDone] = useState<Done | null>(initialDone ?? null);
   const [left, setLeft] = useState(DONE_SECONDS);
   const [now, setNow] = useState(Date.now());
 
@@ -97,14 +155,26 @@ export function CenterHelpScreen({ secret, volunteerId, firstName, card, P, onCa
   async function punch(action: 'in' | 'out') {
     if (busy) return;
     setBusy(true); setErr(null);
+    const n = action === 'in' ? Math.max(1, Math.min(500, Number(typed) || group)) : undefined;
+    const id = newRequestId(), at = Date.now();
     try {
-      const n = action === 'in' ? Math.max(1, Math.min(500, Number(typed) || group)) : undefined;
-      const r = await kiosk.centerPunch(secret, { volunteerId, action, groupSize: n });
+      const r = await kiosk.centerPunch(secret, { volunteerId, action, groupSize: n, clientRequestId: id });
       if (r.data.center) onCard(r.data.center);
       if (r.data.did === 'not-in') { setErr("You're not punched in right now."); return; }
       if (r.data.did === 'already-in') { setAsking(false); setErr(`You're already punched in (since ${timeText(r.data.at!)}).`); return; }
       setDone({ did: r.data.did, at: r.data.at!, minutes: r.data.minutes, groupSize: r.data.did === 'in' ? n : r.data.groupSize });
-    } catch (e: any) { setErr(e?.message || 'Something went wrong. Please try again.'); }
+    } catch (e: any) {
+      // Dec 24 client: no internet → saved on this tablet, sent (once) when it's back, with the time they tapped.
+      if (isOfflineError(e) && (action === 'in' || card.open)) {
+        queueJob('punch', id, { volunteerId, action, ...(n ? { groupSize: n } : {}) }, at);
+        setAsking(false);
+        setDone({ did: action, at: new Date(at).toISOString(), offline: true,
+                  minutes: action === 'out' && card.open ? Math.max(0, Math.round((at - Date.parse(card.open.inAt)) / 60000)) : undefined,
+                  groupSize: action === 'in' ? n : card.open?.groupSize });
+        return;
+      }
+      setErr(e?.message || 'Something went wrong. Please try again.');
+    }
     finally { setBusy(false); }
   }
 
@@ -113,21 +183,28 @@ export function CenterHelpScreen({ secret, volunteerId, firstName, card, P, onCa
       <>
         <div className={`flex-1 min-h-0 flex flex-col items-center justify-center text-center ${P ? 'px-10 pb-20' : 'px-20 pb-10'}`}>
           <div className="w-[132px] h-[132px] rounded-full bg-forest text-paper grid place-items-center text-[78px] font-black shadow-[0_0_0_16px_#E5EEE2]">✓</div>
+          {/* Dec 24 client (owner): after any center sign-in "Thank you! Remember to sign out when you leave."; sign-out = the warm thank-you. */}
           {done.did === 'in' ? (
-            <>
-              <div className={`${H1} text-[50px] mt-[34px]`}>You're punched in, {firstName}!</div>
-              <div className="text-[28px] text-ink mt-4">{timeText(done.at)}{done.groupSize && done.groupSize > 1 ? ` · ${groupText(done.groupSize)}` : ''}</div>
-              <div className="text-[26px] text-ink font-bold mt-3">Thanks for coming! Don't forget to punch out at the end of your shift.</div>
-              <div className="text-[22px] text-muted mt-2">When you leave, sign in again and tap Punch out.</div>
-            </>
+            <div data-kiosk-center-done="in">
+              <div className={`${H1} text-[56px] mt-[34px]`}>Thank you!</div>
+              <div className="text-[36px] font-extrabold text-ink mt-4 leading-[1.2]">Remember to sign out when you leave.</div>
+              <div className="text-[22px] text-muted mt-4">Signed in at {timeText(done.at)}{done.groupSize && done.groupSize > 1 ? ` · ${groupText(done.groupSize)}` : ''}</div>
+            </div>
           ) : (
-            <>
-              <div className={`${H1} text-[50px] mt-[34px]`}>Thank you, {firstName}!</div>
-              <div className="text-[28px] text-ink mt-4">Punched out at {timeText(done.at)}</div>
-              {done.minutes != null && <div className="text-[24px] text-muted mt-3">You helped {durText(done.minutes)} today{done.groupSize && done.groupSize > 1 ? ` (${groupText(done.groupSize)})` : ''}.</div>}
-            </>
+            <div data-kiosk-center-done="out">
+              <div className={`${H1} text-[48px] mt-[34px] leading-[1.15]`}>Thank you so much for helping today{firstName ? `, ${firstName}` : ''}! 💚</div>
+              {done.minutes != null && Number.isFinite(done.minutes) && (
+                <div className="text-[30px] font-bold text-ink mt-5 leading-[1.25]">You helped for {helpedText(done.minutes)}. Every minute makes a difference.</div>
+              )}
+              <div className="text-[30px] font-extrabold text-forest mt-4">See you next time!</div>
+            </div>
           )}
-          <TapButton onTap={onFinish} className={`${BTN_PRIMARY} h-[96px] px-16 text-[30px] mt-12`} downClass="scale-[.99]">Done</TapButton>
+          {done.offline && (
+            <div data-kiosk-center-offline className="mt-6 text-[22px] font-bold text-[#7A4B12] bg-[#FFF1D6] border-[3px] border-[#F0C987] rounded-[18px] px-6 py-3 leading-[1.25]">
+              No internet right now. It's saved on this tablet and goes to the office when the internet is back.
+            </div>
+          )}
+          <TapButton onTap={onFinish} className={`${BTN_PRIMARY} h-[96px] px-16 text-[30px] ${done.offline ? 'mt-8' : 'mt-12'}`} downClass="scale-[.99]">Done</TapButton>
           {onFeedback && <button type="button" onClick={onFeedback} className="mt-6 text-[24px] font-bold text-forest underline underline-offset-4">Any feedback or ideas? Tell us</button>/* Nov 8 client */}
         </div>
         <div className="absolute left-0 right-0 bottom-[34px] text-center text-[20px] text-muted font-bold">Back to start in {Math.max(0, left)}s</div>

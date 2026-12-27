@@ -50,10 +50,8 @@ export function tidyAddress(a: string | null | undefined): string {
 
 /** Driver as the office lists them: "Yermia H." (first name + last initial, no unit number). */
 export function driverShort(first: string | null | undefined, last: string | null | undefined): string {
-  const f = clean(first);
-  const l = clean(last);
-  if (!f) return l;
-  return l ? `${f} ${l[0]!.toUpperCase()}.` : f;
+  // Dec 10 client (review #10): full last names everywhere — never "Yermia H.".
+  return [clean(first), clean(last)].filter(Boolean).join(' ');
 }
 
 /** "17 Ravenna Dr, Monsey, NY 10952, USA" → "17 Ravenna Dr". */
@@ -126,6 +124,17 @@ export function hidePickupIds(s: string | null | undefined): string {
  *   "Hi Shmueli, about the Hive Deli pickup (4:00 PM): "  ·  "(Thu 4:00 PM)" when not today
  *   "Hi Shmueli, about your pickup (4:00 PM): " when nothing names it. Never an id.
  */
+/** Dec 24 bug check: the office sent drivers just "Hi Yisroel, about the Bobov Viola pickup (12:02 PM): " with
+ *  nothing after it (10 of 15 times). true only when something was typed beyond that first line. */
+export function hasOwnWords(msg: string | null | undefined, prefill?: string | null): boolean {
+  const t = String(msg ?? '').trim();
+  if (!t) return false;
+  const p = String(prefill ?? '').trim();
+  if (p && p.startsWith(t)) return false;
+  if (/^Hi [^\n:]*, about (?:the [^:\n]+ pickup|your pickup)(?: \([^)\n]*\))?:?$/.test(t)) return false;
+  return true;
+}
+
 export function driverTextPrefill(firstName: string | null | undefined, p: PickupLabelInput | null | undefined, todayYmd: string = nyYmd()): string {
   const name = clean(firstName) || 'there';
   const place = p ? pickupPlace(p) : null;

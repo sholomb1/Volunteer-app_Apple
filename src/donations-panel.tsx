@@ -393,7 +393,7 @@ function DonationDetail({ id, canEdit }: { id: number; canEdit: boolean }) {
         <div className="flex flex-wrap gap-2">
           {d.files.map((f) => f.content_type.startsWith('image/') ? (
             <a key={f.id} href={fileUrl(f.url)} target="_blank" rel="noreferrer">
-              <img src={fileUrl(f.url)} alt={f.filename} className="h-24 w-24 object-cover rounded-[8px] border border-line" />
+              <img loading="lazy" src={fileUrl(f.url)} alt={f.filename} className="h-24 w-24 object-cover rounded-[8px] border border-line" />
             </a>
           ) : (
             <a key={f.id} href={fileUrl(f.url)} target="_blank" rel="noreferrer" className="text-[13px] font-bold text-forest hover:underline">

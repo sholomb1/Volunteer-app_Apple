@@ -23,7 +23,7 @@ import { TextCommandsCard } from '../text-commands-card';
 import { uiConfirm, uiNotify } from '../ui-dialogs';
 import { driverError } from './driver-card';
 import { LoadError } from './VolunteerHome';
-import { AlertTicks, PauseSheet, PausedBox, alertsOf, useDriverSettings, usePause } from '../driver-settings';
+import { AlertTicks, PauseSheet, PausedBox, SteadyReminderBy, alertsOf, useDriverSettings, usePause } from '../driver-settings';
 import { QuietDaysPicker, liveTexting } from '../quiet-days-picker'; // Oct 14 client: days for each quiet time
 import { normDays } from '../quiet-days';
 import { askAwaySteady } from '../away-steady'; // Nov 6 client: away → give steady pickups to another driver?
@@ -267,8 +267,9 @@ export function DriverSettings() {
             <Card title="Other messages">
               <Toggle on={s.steadyReminders} disabled={save.isPending}
                       label="Steady pickup reminders"
-                      sub={s.steadyReminders ? 'On — a text before each steady pickup you do.' : 'Off — no reminder before steady pickups.'}
+                      sub={s.steadyReminders ? 'On — a reminder before each steady pickup you do.' : 'Off — no reminder before steady pickups.'}
                       onChange={(on) => save.mutate({ steadyReminders: on })} />
+              {s.steadyReminders && <SteadyReminderBy />}
             </Card>
 
             <TextCommandsCard />

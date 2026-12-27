@@ -51,7 +51,7 @@ function CallRow({ c }: { c: Call }) {
     if (!c.recording) return;
     if (!c.recording.startsWith('uid:')) { window.open(c.recording, '_blank'); return; }
     try { const r = await api<{ data: { url: string } }>(`/api/pbx/recording/${encodeURIComponent(c.recording.slice(4))}`); setRec(r.data.url); }
-    catch (e: any) { setRecErr(e?.body?.error || 'No recording.'); }
+    catch (e: any) { setRecErr([e?.body?.error || 'No recording.', e?.body?.detail].filter(Boolean).join(' · ')); } // Nov 17 client: + why (Reliable's answer)
   };
   const missedIn = c.dir === 'in' && (c.status === 'missed' || c.status === 'voicemail');
   // Nov 3 client: one-tap call notes — open on today's outgoing calls with no note yet; a 📝 button on the others.
@@ -235,14 +235,14 @@ export function DispatchCallsPanel() {
 
 /** Nov 5 client: the thin green strip on top — who gets dispatch calls now · I'm dispatching now · Call someone
  *  · Turn forwarding off · Write handover note. Schedule / overrides: right below it on the same Dispatch page. */
-function DispatchStrip({ onWrite }: { onWrite: () => void }) {
+function DispatchStrip({ onWrite, mine = false }: { onWrite: () => void; mine?: boolean }) {
   const q = useForward();
   const dl = useDispatchLine();
   const [calling, setCalling] = useState(false);
   const v = q.data?.data;
   const s = v?.state;
   const on = !!s?.number;
-  const name = !v ? (q.isError ? '?' : '…') : on ? (s!.name || (s!.source === 'backup' ? 'Backup' : 'Cell')) : 'Nobody (the Reliable app rules)';
+  const name = !v ? (q.isError ? '?' : '…') : on ? (s!.name || (s!.source === 'backup' ? 'Backup' : 'Cell')) : 'Nobody (only the dispatch line rings)';
   const pillB = 'haptic rounded-full px-3 py-1.5 text-[12.5px] font-bold';
   return (
     <section className="rounded-[14px] bg-forest text-paper px-4 py-2.5" data-dispatch-strip>
@@ -250,8 +250,8 @@ function DispatchStrip({ onWrite }: { onWrite: () => void }) {
         <span className="text-[15px] font-bold">📞 Dispatch calls → {name}</span>
         <span className="text-[12.5px] text-paper/75">{dl.full}</span>
         <span className="ml-auto flex flex-wrap items-center gap-2">
-          <DispatchingNowButton className={`${pillB} bg-paper text-forest`} msgClassName="text-[12px] text-paper" />
-          <ForwardOffButton className={`${pillB} border border-paper/60 text-paper`} msgClassName="text-[12px] text-paper" />{/* Nov 5 client */}
+          {!mine && <DispatchingNowButton className={`${pillB} bg-paper text-forest`} msgClassName="text-[12px] text-paper" />}{/* Dec 22 client: My Dispatch has one Take / End card instead */}
+          {!mine && <ForwardOffButton className={`${pillB} border border-paper/60 text-paper`} msgClassName="text-[12px] text-paper" />}{/* Nov 5 client */}
           <button type="button" onClick={() => setCalling((x) => !x)} aria-expanded={calling} className={`${pillB} border border-paper/60 text-paper`}>📞 Call someone</button>
           <button type="button" onClick={onWrite} data-write-handover className="text-[12.5px] font-bold text-paper/90 underline">📝 Write handover note</button>
         </span>
@@ -304,7 +304,8 @@ export type DispatchPanel = 'calls' | 'texts' | null;
  *  Top-right links: Calls history (tiles + all calls) and Texts. The Dispatcher guide is in the ? help menu. */
 // Nov 5 client: `lead` = something at the left of the top row.
 // Nov 6 client: ONE Dispatch page, no Today / Schedule switch — `below` (the schedule part) comes right under Today.
-export function DispatchScreen({ initialPanel = null, onPanel, lead, below }: { initialPanel?: DispatchPanel; onPanel?: (p: DispatchPanel) => void; lead?: ReactNode; below?: ReactNode }) {
+// Dec 22 client: `top` = the My Dispatch card (above the strip); `mine` = the dispatcher's own page (no duplicate buttons).
+export function DispatchScreen({ initialPanel = null, onPanel, lead, below, top, mine = false }: { initialPanel?: DispatchPanel; onPanel?: (p: DispatchPanel) => void; lead?: ReactNode; below?: ReactNode; top?: ReactNode; mine?: boolean }) {
   const [panel, setPanelState] = useState<DispatchPanel>(initialPanel);
   const [writeSig, setWriteSig] = useState(0);
   const setPanel = (p: DispatchPanel) => { setPanelState(p); onPanel?.(p); window.scrollTo(0, 0); };
@@ -324,7 +325,8 @@ export function DispatchScreen({ initialPanel = null, onPanel, lead, below }: { 
         <OfficeTextsPanel />
       ) : (<>
         <NextDispatcherBanner />
-        <DispatchStrip onWrite={() => setWriteSig((n) => n + 1)} />
+        {top}
+        <DispatchStrip onWrite={() => setWriteSig((n) => n + 1)} mine={mine} />
         <HandoverNote compact writeSignal={writeSig} />
         <TodoPanel />
         <TodayCallsLine onHistory={() => setPanel('calls')} />

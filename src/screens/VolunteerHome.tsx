@@ -12,16 +12,17 @@
  * Nov 3 Yakov: header = full name + unit # (no "Shalom"); the "Pickups by … Change"
  * status row is gone (Settings has it); "Coming up" is titled "My pickups".
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, MapPin } from 'lucide-react';
 import { volunteer, centerHelp, CENTER_HELP_TASK_LABELS, FILTER_BLOCKED_TEXT, type CenterHelpInstance, type AuthUser, type MyPickup } from '../api';
 import { AppBar, Avatar, FadeUp, Skeleton, cx } from '../design';
 import { useLocationReporting, getTrackingEnabled, setTrackingEnabled } from '../location-reporter';
-import { nyToday } from '../time-format';
+import { nyToday, nyTodayLocal } from '../time-format';
 import { DriverCard, useTakePickup, fmtWhenLine, storeName } from './driver-card';
 import { uiConfirm } from '../ui-dialogs';
+import { WeekCalendarShell, CalendarCardFrame, groupByDay, dayKey, plusDays, fmtT, blockName } from '../shifts-calendar';
 
 const DONE = new Set(['completed', 'delivered', 'cancelled', 'missed']);
 // Oct 9 client: same "finished" rule as the Mine tab — the pickup is over, or
@@ -31,7 +32,7 @@ const shiftDay = (iso: string, n: number) => new Date(Date.parse(iso + 'T12:00:0
 
 export function VolunteerHome({ user }: { user: AuthUser }) {
   const nav = useNavigate();
-  const open = useQuery({ queryKey: ['open'], queryFn: volunteer.open, refetchInterval: 15_000, refetchOnWindowFocus: true, staleTime: 5_000 });
+  const open = useQuery({ queryKey: ['open'], queryFn: volunteer.open, refetchInterval: 30_000, refetchOnWindowFocus: true, staleTime: 5_000 }); // Dec 24 speed: 30 s (was 15), paused while hidden
   const mine = useQuery({ queryKey: ['mine'], queryFn: volunteer.mine, refetchOnWindowFocus: true, staleTime: 5_000 });
   const { take, busy } = useTakePickup();
 
@@ -64,6 +65,7 @@ export function VolunteerHome({ user }: { user: AuthUser }) {
         <FadeUp>
           {/* Nov 3 Yakov: full name + unit number ("Yakov Taub #20"), no "Shalom". */}
           <div className="font-display font-semibold text-[24px] leading-tight"><bdi dir="auto">{fullName}</bdi>{unit ? ` #${unit}` : ''}</div>
+          {/* Dec 24 Yakov: Announcements / Feedback / Member directory moved to the side menu (☰). */}
         </FadeUp>
 
 
@@ -198,47 +200,84 @@ export function LocationShareCard() {
 }
 
 // batch abc801 Aug 9 — Center Help schedule (only shows when there is something).
+// Nov 20 Yakov: "Can you change this to a calendar style? like we see it" — the same week
+// calendar as the office (Center Help → Calendar): ◀ Today ▶, one day under the other on a
+// phone, the same cards (time, kind, Open / Assigned, "1 of 2"), with Sign up on the card.
+// Drivers see counts only, not who else signed up.
+type VolChCard = { key: string; startsAt: string; endsAt: string; inst: CenterHelpInstance; status: 'open' | 'assigned' | 'done'; past: boolean };
 function CenterHelpSectionForVolunteer() {
   const qc = useQueryClient();
-  const from = nyToday();
-  const to  = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date(Date.now() + 7 * 86400e3));
-  const q = useQuery({ queryKey: ['ch-vol-instances', from, to], queryFn: () => centerHelp.instances(from, to), refetchInterval: 60_000 });
-  const signup = useMutation({ mutationFn: (id: number) => centerHelp.signupSelf(id), onSuccess: () => qc.invalidateQueries({ queryKey: ['ch-vol-instances', from, to] }) });
-  const cancel = useMutation({ mutationFn: (id: number) => centerHelp.cancelSelf(id), onSuccess: () => qc.invalidateQueries({ queryKey: ['ch-vol-instances', from, to] }) });
-  const now = Date.now();
-  const list = (q.data?.data ?? []).filter((i) => new Date(i.starts_at).getTime() > now).slice(0, 10);
-  if (q.isLoading || list.length === 0) return null;
+  // Nov 30 Yakov: starts today, the days that fit side by side (fitDays below)
+  const [anchor, setAnchor] = useState<Date>(() => nyTodayLocal()); // Dec 24 bug: New York today
+  const from = dayKey(anchor), to = dayKey(plusDays(anchor, 6));
+  // Any center help coming up (30 days)? If none, the section stays hidden, as before.
+  // Dec 24 speed: the 30-day check only shows / hides the section, so no timer (refreshed when the app comes back);
+  // the week's cards every 2 minutes (was both every minute).
+  const any = useQuery({ queryKey: ['ch-vol-instances', 'upcoming'], queryFn: () => centerHelp.instances(), staleTime: 5 * 60_000, refetchOnWindowFocus: true });
+  const q = useQuery({ queryKey: ['ch-vol-instances', from, to], queryFn: () => centerHelp.instances(from, to), refetchInterval: 120_000, refetchOnWindowFocus: true });
+  const done = () => qc.invalidateQueries({ queryKey: ['ch-vol-instances'] });
+  const signup = useMutation({ mutationFn: (id: number) => centerHelp.signupSelf(id), onSuccess: done });
+  const cancel = useMutation({ mutationFn: (id: number) => centerHelp.cancelSelf(id), onSuccess: done });
+  const byDay = useMemo(() => {
+    const now = Date.now();
+    return groupByDay((q.data?.data ?? []).map((inst): VolChCard => {
+      const past = new Date(inst.ends_at).getTime() < now;
+      const short = inst.signup_count < inst.volunteers_needed;
+      return { key: `c:${inst.id}`, startsAt: inst.starts_at, endsAt: inst.ends_at, inst, past,
+               status: past ? (inst.signup_count > 0 ? 'done' : 'open') : short ? 'open' : 'assigned' };
+    }));
+  }, [q.data]);
+  const upcoming = (any.data?.data ?? []).filter((i) => new Date(i.starts_at).getTime() > Date.now());
+  if (any.isLoading || upcoming.length === 0) return null;
+  const all = Object.values(byDay).flat();
+  const openCount = all.filter((c) => c.status === 'open' && !c.past).length;
+  const busy = signup.isPending || cancel.isPending;
   return (
     <div className="mt-5">
-      <SectionTitle>Center help — next 7 days</SectionTitle>
-      <div className="space-y-2">
-        {list.map((inst) => <CHRow key={inst.id} inst={inst} onSignup={() => signup.mutate(inst.id)} onCancel={() => cancel.mutate(inst.id)} busy={signup.isPending || cancel.isPending} />)}
-      </div>
+      <SectionTitle>Center help</SectionTitle>
+      <WeekCalendarShell<VolChCard>
+        anchor={anchor} setAnchor={setAnchor} byDay={byDay} canEdit={false} onNewDay={() => {}} fitDays
+        emptyText="No center help" addTitle=""
+        summary={q.isLoading ? 'Loading…' : (
+          <>{all.length} shift{all.length === 1 ? '' : 's'}{openCount > 0 && <> · <span className="font-bold text-clay">{openCount} open</span></>}</>
+        )}
+        error={q.isError ? <>Couldn't load center help. {(q.error as any)?.message ?? ''}</> : undefined}
+        renderCard={(c, compact) => (
+          <VolChCardView c={c} compact={compact} busy={busy}
+                         onSignup={() => signup.mutate(c.inst.id)} onCancel={() => cancel.mutate(c.inst.id)} />
+        )} />
     </div>
   );
 }
 
-function CHRow({ inst, onSignup, onCancel, busy }: { inst: CenterHelpInstance; onSignup: () => void; onCancel: () => void; busy: boolean }) {
+function VolChCardView({ c, compact, busy, onSignup, onCancel }: { c: VolChCard; compact: boolean; busy: boolean; onSignup: () => void; onCancel: () => void }) {
+  const inst = c.inst;
   const label = CENTER_HELP_TASK_LABELS[inst.task_type] ?? inst.task_type;
-  const when  = new Date(inst.starts_at).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'America/New_York' });
-  const filled = inst.signup_count;
-  const target = inst.volunteers_needed;
-  const iAmIn  = inst.is_me === true;
+  const need = Math.max(0, inst.volunteers_needed - inst.signup_count);
+  const iAmIn = inst.is_me === true;
+  const when = new Date(inst.starts_at).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'America/New_York' });
   return (
-    <div className="rounded-[14px] border border-line bg-paper px-3.5 py-2.5 flex items-center justify-between gap-3">
-      <div className="min-w-0 flex-1">
-        <div className="font-bold text-[15px] truncate">{label}</div>
-        <div className="text-[13px] text-muted truncate">
-          {when} · <span className={cx('font-extrabold', filled < target ? 'text-clay' : 'text-forest')}>{filled} of {target} filled</span>
+    <CalendarCardFrame
+      status={c.status} past={c.past} open={false} compact={compact} title="" onOpen={() => {}}
+      time={`${fmtT(c.startsAt)}–${fmtT(c.endsAt)}`}
+      badge={iAmIn && <span className="text-[10px] font-extrabold uppercase tracking-[.05em] bg-sage text-forest px-1.5 py-[1px] rounded-full">You're on it</span>}
+      main={<div className={cx('font-bold text-ink leading-tight mt-0.5', compact ? 'text-[12px]' : 'text-[15px]')}>{label}</div>}
+      sub={!c.past && need > 0 ? <span className="font-extrabold text-clay">Needs {need} more</span> : blockName(c.startsAt)}
+      count={`${inst.signup_count} of ${inst.volunteers_needed}`}>
+      {!c.past && (
+        <div className="border-t border-line px-1.5 py-1.5">
+          {iAmIn ? (
+            <button disabled={busy}
+                    onClick={async () => { if (await uiConfirm(`Cancel your spot?\n\n${label} · ${when}`, { okLabel: 'Yes, cancel it', cancelLabel: 'No, keep it' })) onCancel(); }}
+                    className="haptic w-full min-h-[44px] text-[14px] font-bold text-forest border border-forest/40 bg-sage rounded-[10px] disabled:opacity-50">Signed up ✓</button>
+          ) : need > 0 ? (
+            <button disabled={busy} onClick={onSignup}
+                    className="haptic w-full min-h-[44px] text-[14px] font-bold text-paper bg-forest rounded-[10px] disabled:opacity-50">Sign up</button>
+          ) : (
+            <div className="text-center text-[12.5px] font-bold text-forest py-1">Full</div>
+          )}
         </div>
-      </div>
-      {iAmIn ? (
-        <button disabled={busy}
-                onClick={async () => { if (await uiConfirm(`Cancel your spot?\n\n${label} · ${when}`, { okLabel: 'Yes, cancel it', cancelLabel: 'No, keep it' })) onCancel(); }}
-                className="haptic shrink-0 min-h-[44px] text-[14px] font-bold text-forest border border-forest/40 bg-sage px-3 rounded-[10px] disabled:opacity-50">Signed up ✓</button>
-      ) : (
-        <button disabled={busy || filled >= target} onClick={onSignup} className="haptic shrink-0 min-h-[44px] text-[14px] font-bold text-paper bg-forest px-4 rounded-[10px] disabled:opacity-50">Sign up</button>
       )}
-    </div>
+    </CalendarCardFrame>
   );
 }

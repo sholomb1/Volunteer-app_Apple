@@ -3,7 +3,7 @@
  * Time · store, address, food, then "Needs 1 driver" + Take — or, for the
  * driver's own pickups, Navigate + Call. Tap the card for full details.
  */
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { volunteer, type OpenPickup, type MyPickup } from '../api';
 import { fmtTime, nyToday, driverShowsNow } from '../time-format';
@@ -44,12 +44,24 @@ export function useBack() {
   };
 }
 
+/** Dec 24 speed: after a driver's own action, refresh only the lists it changes (was every list on the
+ *  screen: chat dots, center help, announcements...). Lists not on screen are only marked old. */
+export const DRIVER_LISTS = {
+  take:     ['open', 'open-upcoming', 'mine', 'activity'],
+  step:     ['mine', 'activity', 'admin-pickup'],
+  done:     ['mine', 'activity', 'admin-pickup', 'volunteer-self'],
+  giveBack: ['open', 'open-upcoming', 'mine', 'activity'],
+} as const;
+export function refreshLists(qc: QueryClient, keys: readonly string[]) {
+  return Promise.all(keys.map((k) => qc.invalidateQueries({ queryKey: [k] })));
+}
+
 /** Oct 9 client: "Done — dropped off" from the card — one confirm, same call as the Delivered step. */
 export function useFinishPickup() {
   const qc = useQueryClient();
   const m = useMutation({
     mutationFn: (p: MyPickup) => volunteer.complete(p.assignment_id, {}),
-    onSuccess: () => { qc.invalidateQueries(); uiNotify('Thank you! Delivery saved.', 'ok'); },
+    onSuccess: () => { void refreshLists(qc, DRIVER_LISTS.done); uiNotify('Thank you! Delivery saved.', 'ok'); },
     onError: (e: any) => { qc.invalidateQueries({ queryKey: ['mine'] }); uiNotify(driverError(e), 'err'); },
   });
   async function finish(p: MyPickup) {
@@ -87,7 +99,7 @@ export function useTakePickup(onDone?: (p: Takeable) => void) {
   const qc = useQueryClient();
   const m = useMutation({
     mutationFn: (p: Takeable) => ((p.slots_capacity ?? 1) > 1 ? volunteer.signup(Number(p.pickup_instance_id)) : volunteer.claim(Number(p.pickup_instance_id))),
-    onSuccess: (_r, p) => { qc.invalidateQueries(); uiNotify("It's yours! You can find it under Pickups → Active pickups.", 'ok'); onDone?.(p); },
+    onSuccess: (_r, p) => { void refreshLists(qc, DRIVER_LISTS.take); uiNotify("It's yours! You can find it under Pickups → Active pickups.", 'ok'); onDone?.(p); },
     onError: (e: any) => { qc.invalidateQueries({ queryKey: ['open'] }); qc.invalidateQueries({ queryKey: ['mine'] }); uiNotify(takeError(e), 'err'); },
   });
   async function take(p: Takeable) {
@@ -99,14 +111,17 @@ export function useTakePickup(onDone?: (p: Takeable) => void) {
   return { take, busy: m.isPending };
 }
 
-export function DriverCard({ p, mine, onOpen, onTake, busy }: {
+export function DriverCard({ p, mine, onOpen, onTake, busy, distance, dayHint }: {
   p: OpenPickup | MyPickup;
   mine?: boolean;
   onOpen: () => void;
   onTake?: () => void;
   busy?: boolean;
+  distance?: string | null; // Dec 24 owner: "2.3 mi" from the driver (Open list)
+  dayHint?: string | null;  // Dec 24 owner: "Closest first" has no day headers, so the card names the day
 }) {
-  const time = driverShowsNow(p) ? 'Now' : (fmtTime(p.scheduled_time?.slice(0, 5)) || ''); // Oct 13 client: reposted / late → "Now"
+  const t = driverShowsNow(p) ? 'Now' : (fmtTime(p.scheduled_time?.slice(0, 5)) || ''); // Oct 13 client: reposted / late → "Now"
+  const time = dayHint && t !== 'Now' ? `${dayHint} ${t}`.trim() : t;
   const addr = shortAddress(p.supplier_address);
   // Oct 14 client: once picked up, Navigate goes to the drop-off (a delivery: the family), not back to the store.
   const pickedUp = p.status === 'picked_up';
@@ -128,6 +143,7 @@ export function DriverCard({ p, mine, onOpen, onTake, busy }: {
         {time && <span className="font-display font-bold text-[15px] text-forest shrink-0">{time}</span>}
         <span className="font-bold text-[15px] text-ink truncate"><Name>{storeName(p)}</Name></span>
         {mine && <span className="ml-auto shrink-0"><StatusPill status={p.status} /></span>}
+        {!mine && distance && <span data-distance className="ml-auto shrink-0 text-[13px] font-bold text-muted">{distance}</span>}
       </div>
       {addr && <div className="text-[13px] text-ink/75 mt-1 truncate">{addr}</div>}
       {/* Oct 14 client: small 📷 thumbnail when the store added a photo (tap = full screen). */}

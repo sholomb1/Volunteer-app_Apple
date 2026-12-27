@@ -5,7 +5,7 @@
  *   code pad → "Hi Moshe K. #20" [Yes, that's me] [Not me]   (two drivers on one code: "Tap your name")
  *   → Where is this food from? (today's pickups first, + a different store, + store not on the list)
  *   → What did you bring? Trays · Boxes · Bags · Cases · Containers: each tap adds a line
- *     "Trays [−] 3 [+]" + Fleishig · Milchig · Pareve · Mixed · Not sure (no kind = Not sure)
+ *     "Trays [−] 3 [+]" + Fleishig · Milchig · Pareve · Produce · Mixed · Not sure (no kind = Not sure)
  *   → Labels: N will print (round preview) [Print N labels] [Don't need labels]
  *   → Printing labels… (2 of 6; "Don't need labels" stops the rest — the drop-off is already saved)
  *   → Thank you! Any feedback? [Yes, tell us] [No thanks], 8-second countdown back to the start
@@ -19,11 +19,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { API_BASE } from '../api'; // Nov 8 client: fresh start after each use
 import { kiosk, type KioskLabel, type QuickLookupData, type CenterCard } from './kiosk-api';
-import { CenterChoice, CenterHelpScreen } from './center-help-card'; // Nov 4 Yakov: center help punch in / out
+import { CenterChoice, CenterHelpScreen, CenterNoShiftAsk, type CenterDone } from './center-help-card'; // Nov 4 Yakov: center help punch in / out
 import { printLabelsStepwise, buildLabelTspl, kioskLabelFace } from './label-print'; // Oct 31 client: + print log
 import { NameTagScanner } from './name-tag-scan';
-import { TapButton, lastTap } from './tap-button';
+import { TapButton, KeyButton, lastTap } from './tap-button';
+import { useOutbox, queueJob, isOfflineError, noteOffline } from './offline-outbox'; // Dec 24 client: keeps working when Wi-Fi drops
 import { LabelPage, LabelPreview } from './label-face';
+import { IdleBoard, useIdleBoard } from './idle-board'; // Dec 24 client (mockup C): Pickups needed today + On the way, under the keypad
+import { ModeRail, NewVolunteerScreen, NewStoreScreen, AdminScreen, PickupsNeededScreen, type KioskMode } from './kiosk-modes'; // Dec 23 client (#12): side menu; Dec 24: Pantry Stock behind Admin, + Pickups needed
 
 // ---------------- design stage ----------------
 type StageInfo = { portrait: boolean; W: number; H: number; k: number; x: number; y: number };
@@ -47,35 +50,38 @@ function useStage(): StageInfo {
 
 // ---------------- food ----------------
 export type Container = 'tray' | 'box' | 'bag' | 'case' | 'container';
-export type Kind = 'fleishig' | 'milchig' | 'pareve' | 'mixed' | 'notsure';
+export type Kind = 'fleishig' | 'milchig' | 'pareve' | 'produce' | 'mixed' | 'notsure'; // Dec 24 client: + Produce
 const CONTAINERS: Container[] = ['tray', 'box', 'bag', 'case', 'container'];
 const CNAME: Record<Container, [string, string, string]> = {
   tray: ['Trays', 'tray', 'trays'], box: ['Boxes', 'box', 'boxes'], bag: ['Bags', 'bag', 'bags'],
   case: ['Cases', 'case', 'cases'], container: ['Containers', 'container', 'containers'],
 };
-const KINDS: Kind[] = ['fleishig', 'milchig', 'pareve', 'mixed', 'notsure'];
-const KNAME: Record<Kind, string> = { fleishig: 'Fleishig', milchig: 'Milchig', pareve: 'Pareve', mixed: 'Mixed', notsure: 'Not sure' };
-// Chip colours from the mockup (clay / sky / sage / amber / plain).
+const KINDS: Kind[] = ['fleishig', 'milchig', 'pareve', 'produce', 'mixed', 'notsure'];
+const KNAME: Record<Kind, string> = { fleishig: 'Fleishig', milchig: 'Milchig', pareve: 'Pareve', produce: 'Produce', mixed: 'Mixed', notsure: 'Not sure' };
+// Chip colours from the mockup (clay / sky / sage / amber / plain); Dec 24 client: + Produce (leaf green).
 const KSTYLE: Record<Kind, { bg: string; fg: string; bd: string }> = {
   fleishig: { bg: '#F7E4D6', fg: '#8A4523', bd: '#EBC7AE' },
   milchig:  { bg: '#DCE9F0', fg: '#2B5470', bd: '#BCD3E1' },
   pareve:   { bg: '#E5EEE2', fg: '#2C5A3B', bd: '#CFE0CC' },
+  produce:  { bg: '#EAF2D3', fg: '#4F6B12', bd: '#D3E3A6' },
   mixed:    { bg: '#FBEBC8', fg: '#7A5713', bd: '#F0D79C' },
   notsure:  { bg: '#FFFFFF', fg: '#6E7C70', bd: '#E0D8C6' },
 };
+const EMPTY_CARD: CenterCard = { onList: false, open: null, shifts: [], recent: [] }; // Dec 24: an older API sent no card back
 const NOT_SURE_NOTE = "That's fine, our team will look into it.";
 
 type Line = { id: number; place: string; container: Container; count: number; kind: Kind | null; open: boolean; note?: string; noteOpen?: boolean }; // Nov 8 client: + note
 type Place = { key: string; pickupId: number | null; supplierId: number | null; otherName: string | null; label: string; sub: string; time: string; caterer?: string | null }; // Nov 6 client: + caterer
 type Who = { volunteerId: number | null; name: string; firstName: string; unitNumber: number | null; guestPhone?: string };
-type VendorOption = { supplierId: number; supplierName: string; city: string };
+type VendorOption = { supplierId: number; supplierName: string; city: string; steadyNames?: string[] }; // Dec 23 client: + its steadies' names
 type NameCandidate = { volunteerId: number; name: string };
 
 const plural = (c: Container, n: number) => (n === 1 ? CNAME[c][1] : CNAME[c][2]);
+const orList = (a: string[]) => (a.length <= 1 ? (a[0] ?? '') : `${a.slice(0, -1).join(', ')} or ${a[a.length - 1]}`);
 const lineText = (l: Line) => `${l.count} ${plural(l.container, l.count)}${l.kind ? ` ${KNAME[l.kind].toLowerCase()}` : ''}`;
 const shortName = (name: string) => {
   const p = name.trim().split(/\s+/).filter(Boolean);
-  return p.length > 1 ? `${p[0]} ${p[p.length - 1][0].toUpperCase()}.` : (p[0] ?? '');
+  return p.join(' '); // Dec 10 client (review #10): full last names everywhere — never "Yermia H.".
 };
 const whoText = (w: Who | null) => (w ? `${w.volunteerId ? shortName(w.name) : w.name}${w.unitNumber != null ? ` #${w.unitNumber}` : ''}` : '');
 
@@ -103,6 +109,7 @@ type Step =
   | { kind: 'pick' }
   | { kind: 'choose' } // Nov 4 Yakov: "I'm dropping off food" / "I'm here to help in the center"
   | { kind: 'center' } // Nov 4 Yakov: center help punch in / out
+  | { kind: 'noShift' } // Dec 24 client: Help in the Center, no center help shift today → "Would you like to sign in?"
   | { kind: 'food' }
   | { kind: 'labels' }
   | { kind: 'printing' }
@@ -154,9 +161,32 @@ function WhoChip({ who }: { who: Who | null }) {
 }
 
 // ======================================================================
-export function QuickKiosk({ secret }: { secret: string }) {
+// Dec 24 bug (drivers re-did a finished drop-off: same food saved 3 times, 9 labels): this tablet remembers the last
+// drop-off it saved (survives the page reload after each use). Used for "You already dropped off at …" on the store
+// screen, and to stop the same drop-off being saved again within 3 minutes by mistake.
+const LAST_DROP_KEY = 'zlz-kiosk-last-dropoff';
+type LastDrop = { who: string; at: number; stores: string; sig: string };
+const nyClock = (ms: number) => new Date(ms).toLocaleTimeString('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' });
+const nyDayOf = (ms: number) => new Date(ms).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+function readLastDrop(): LastDrop | null {
+  try { const v = JSON.parse(localStorage.getItem(LAST_DROP_KEY) || 'null'); return v && typeof v.at === 'number' ? v as LastDrop : null; } catch { return null; }
+}
+function writeLastDrop(v: LastDrop) { try { localStorage.setItem(LAST_DROP_KEY, JSON.stringify(v)); } catch { /* private mode: no memory */ } }
+const whoKey = (w: { volunteerId: number | null; name: string } | null) => (w ? (w.volunteerId ? `v:${w.volunteerId}` : `g:${w.name.trim().toLowerCase()}`) : '');
+
+// Dec 24 client: kiosk mode on / off moved from the small corner button (KioskApp) into Admin.
+// Dec 24 client: + the "?" help's Admin buttons (Refresh app, Exit kiosk) live in Admin now.
+// Dec 24 client: signing in needs the server (a typed code alone could credit the wrong driver or close the wrong pickup).
+const OFFLINE_SHEET = "No internet right now, so we can't look up your code. Please write your name on the sheet.";
+
+export function QuickKiosk({ secret, kioskModeOn, onKioskMode, onRefresh, onExitKiosk }: {
+  secret: string; kioskModeOn?: boolean; onKioskMode?: (on: boolean) => void; onRefresh?: () => void; onExitKiosk?: () => void;
+}) {
   const stage = useStage();
   const P = stage.portrait;
+  // Dec 24 client: "the kiosk keeps working when Wi-Fi drops" — banner, saved drop-offs / punches, "Sent ✓".
+  const outbox = useOutbox(secret);
+  const [queued, setQueued] = useState(false); // this drop-off was saved on the tablet (no internet)
   const [step, setStep] = useState<Step>({ kind: 'code' });
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
@@ -178,13 +208,46 @@ export function QuickKiosk({ secret }: { secret: string }) {
   const [printed, setPrinted] = useState(0);
   const [printState, setPrintState] = useState<'printing' | 'err' | 'browser'>('printing');
   const [left, setLeft] = useState(THANKS_SECONDS);
+  // Nov 18 Yakov: guests, on the thank-you screen: "Want to join? Text me a sign-up link."
+  const [join, setJoin] = useState<{ open: boolean; phone: string; busy: boolean; sent: boolean; err: string | null }>({ open: false, phone: '', busy: false, sent: false, err: null });
+  const sendJoin = async (phoneRaw: string) => {
+    if (!dropoffRef.current) return;
+    setLeft(20);
+    setJoin((j) => ({ ...j, busy: true, err: null }));
+    try { await kiosk.joinLink(secret, { dropoffId: dropoffRef.current, phone: phoneRaw }); setJoin((j) => ({ ...j, busy: false, sent: true })); setLeft(6); }
+    catch (e: any) { setJoin((j) => ({ ...j, busy: false, err: e?.message || "Couldn't send. Please ask the office." })); }
+  };
   const [fb, setFb] = useState('');
+  // Dec 26 owner ("feedback should ask nuber if no vol ask full name and num"): Feedback from the side menu (nobody
+  // signed in) asks the volunteer number; "I'm not a volunteer" asks full name + phone instead. One or the other.
+  // Dec 26 owner ("feedback use last 4 of phone likew all sign in"): the 4-digit code (was the volunteer number);
+  // two people share it → fbPick = "Which one are you?" (short names from the server).
+  const [fbCode, setFbCode] = useState('');
+  const [fbPick, setFbPick] = useState<{ volunteerId: number; name: string }[] | null>(null);
+  const [fbNotVol, setFbNotVol] = useState(false);
+  const [fbName, setFbName] = useState('');
+  const [fbPhone, setFbPhone] = useState('');
   const [scanning, setScanning] = useState(false);
+  const tagHandler = useRef<((token: string) => void) | null>(null); // Dec 24 client: Pickups needed → Accept scans a name tag
   const [savedText, setSavedText] = useState('');
   const [center, setCenter] = useState<CenterCard | null>(null); // Nov 4 Yakov
+  const [centerDone, setCenterDone] = useState<CenterDone | null>(null); // Dec 24: signed in from "no shift today"
+  // Dec 23 client (#12): side menu. Driver opens first; every return to the start goes back to Driver.
+  const [mode, setMode] = useState<KioskMode>('driver');
+  const [modeTyped, setModeTyped] = useState(false); // something typed on a side-menu form → idle waits longer (like feedback)
+  const [sentMsg, setSentMsg] = useState<{ title: string; sub: string } | null>(null);
+  const [pickupsFocus, setPickupsFocus] = useState<number | null>(null); // Dec 24 (mockup C): tapped on the idle screen
+  const [modeKey, setModeKey] = useState(0); // Dec 24 bug: a tap on the choice you're on starts it fresh (Admin asks for the PIN again)
 
+  // Dec 24 bug (a driver finished only one of his two pickups; the other store stayed open 5 days): saving with one of
+  // his pickups left out asks first. Go back → the store list (the one left is on top); Save anyway → saves.
+  const [skipAsk, setSkipAsk] = useState<{ print: boolean; names: string[] } | null>(null);
+  // Dec 24: the server's last drop-off for this driver (any tablet). undefined = the server didn't say → this tablet's memory.
+  const [serverLast, setServerLast] = useState<{ at: string; stores: string[] } | null | undefined>(undefined);
   const requestId = useRef<string | null>(null); // Oct 9 client: one id per drop-off → saved once
   const saving = useRef(false);
+  const fbSending = useRef(false); // Dec 24 bug: a fast double tap sent feedback twice
+  const repeatOk = useRef<string | null>(null); // Dec 24: the repeat they confirmed by tapping again
   const stopPrint = useRef(false);
   const lineSeq = useRef(1);
   const linesBox = useRef<HTMLDivElement>(null);
@@ -193,7 +256,7 @@ export function QuickKiosk({ secret }: { secret: string }) {
   // to the start reloads the whole page (fresh screen + newest version, no tablet restart needed). Only when our
   // server answers within 3 s; otherwise (internet down) it just clears the screen, so it never lands on an error page.
   const usedSinceLoad = useRef(false);
-  useEffect(() => { if (step.kind !== 'code') usedSinceLoad.current = true; }, [step.kind]);
+  useEffect(() => { if (step.kind !== 'code' || mode !== 'driver') usedSinceLoad.current = true; }, [step.kind, mode]);
   async function freshStart() {
     if (!usedSinceLoad.current) return resetAll();
     resetAll();
@@ -206,20 +269,35 @@ export function QuickKiosk({ secret }: { secret: string }) {
     } catch { /* offline / slow: stay on the cleared screen */ }
   }
   function resetAll() {
-    requestId.current = null; saving.current = false; stopPrint.current = true;
+    requestId.current = null; saving.current = false; stopPrint.current = true; repeatOk.current = null;
     setStep({ kind: 'code' }); setCode(''); setBusy(false); setErr(null); setWho(null);
     setRows([]); setStores([]); setSearch(''); setShowAll(false); setNewStore(null);
     setGuestName(''); setGuestPhone(''); setPlaces([]); setCur(null); setLines([]);
     setLabels([]); setDropoffId(null); dropoffRef.current = null; setPrinted(0); setPrintState('printing'); setFb(''); setSavedText('');
-    setScanning(false); setCenter(null);
+    setFbCode(''); setFbPick(null); setFbNotVol(false); setFbName(''); setFbPhone(''); // Dec 26 owner
+    setScanning(false); setCenter(null); setCenterDone(null); tagHandler.current = null; setQueued(false);
+    setMode('driver'); setModeTyped(false); setSentMsg(null); setSkipAsk(null); setServerLast(undefined); setPickupsFocus(null);
   }
+  // Dec 23 client (#12): a tap on the side menu — a clean screen for that choice.
+  function pickMode(m: KioskMode) {
+    if (busy) return;
+    resetAll();
+    setMode(m);
+    setModeKey((k) => k + 1);
+    if (m === 'feedback') setStep({ kind: 'feedback' });
+  }
+  // Dec 24 client (mockup C): the idle Driver screen's bottom lists (polled only on that screen, never offline).
+  const board = useIdleBoard(secret, mode === 'driver' && step.kind === 'code', outbox.offline);
+  function openPickupsFrom(id: number | null) { if (busy) return; pickMode('pickups'); setPickupsFocus(id); }
+  const modeDone = (title: string, sub: string) => { setSentMsg({ title, sub }); setModeTyped(false); setStep({ kind: 'sent' }); };
 
   // 60 s with no touch → back to the start. Not while printing (the thank-you follows by itself);
   // typing feedback waits 3 minutes. Thank-you / sent have their own short timers.
   useEffect(() => {
-    if (step.kind === 'code' && !code && !err) return;
+    if (step.kind === 'code' && !code && !err && mode === 'driver') return;
     if (step.kind === 'printing' || step.kind === 'thanks' || step.kind === 'sent') return;
-    const ms = step.kind === 'feedback' && fb.trim() ? FEEDBACK_IDLE_MS : QUICK_IDLE_MS;
+    const fbTyped = !!(fb.trim() || fbCode || fbName.trim() || fbPhone); // Dec 27: the 4 digits or name/phone count as typing too
+    const ms = (step.kind === 'feedback' && fbTyped) || (modeTyped && step.kind === 'code') ? FEEDBACK_IDLE_MS : QUICK_IDLE_MS;
     let t: ReturnType<typeof setTimeout> | null = null;
     const reset = () => { if (t) clearTimeout(t); t = setTimeout(() => void freshStart(), ms); };
     reset();
@@ -227,7 +305,7 @@ export function QuickKiosk({ secret }: { secret: string }) {
     events.forEach((e) => window.addEventListener(e, reset, { passive: true }));
     return () => { if (t) clearTimeout(t); events.forEach((e) => window.removeEventListener(e, reset)); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [step.kind, code, err, step.kind === 'feedback' && !!fb.trim()]);
+  }, [step.kind, code, err, step.kind === 'feedback' && !!(fb.trim() || fbCode || fbName.trim() || fbPhone), mode, modeTyped]);
 
   // Thank-you: visible 8-second countdown back to the start.
   useEffect(() => {
@@ -256,11 +334,12 @@ export function QuickKiosk({ secret }: { secret: string }) {
       .filter((p) => p.at <= soon)
       .sort((a, b) => (a.at < b.at ? 1 : -1));
     setRows(ps.map((p) => ({
-      key: `p:${p.pickupId}`, pickupId: p.pickupId, supplierId: p.supplierId, otherName: null, label: p.label,
+      key: p.pickupId != null ? `p:${p.pickupId}` : `s:${p.supplierId}`, pickupId: p.pickupId ?? null, supplierId: p.supplierId, otherName: null, label: p.label, // Dec 23: a drop-off store has no pickup
       sub: [quickDay(p.date), quickTime(p.time)].filter(Boolean).join(' '), time: quickTime(p.time),
       caterer: p.caterer ?? null,
     })));
     setStores(d.allSuppliers ?? []);
+    setServerLast(d.lastDropoff); setSkipAsk(null);
     setShowAll(false); setSearch(''); setNewStore(null);
     setWho({ volunteerId: d.volunteerId, name: d.name, firstName: d.firstName || d.name.split(' ')[0], unitNumber: d.unitNumber ?? null });
     // Nov 4 Yakov: a center helper gets the punch in / out card; with pickups today, first the choice.
@@ -270,24 +349,37 @@ export function QuickKiosk({ secret }: { secret: string }) {
     setStep({ kind: 'pick' });
   }
 
+  // Dec 23 client (#12): signed in from "Help in the Center" → straight to the punch in / out card.
+  // Dec 24 client (owner): never "not on the center help schedule". This mode signs in with forCenter, so the
+  // server sends the card for anyone; with a shift today (or punched in now) → the card, else
+  // "You don't have a shift today. Would you like to sign in?".
+  function signedIn(d: QuickLookupData) {
+    loadPicks(d);
+    if (mode !== 'center') return;
+    const c = d.center ?? null;
+    setCenterDone(null);
+    if (c && (c.open || c.shiftToday || c.shifts.some((s) => s.today))) setStep({ kind: 'center' });
+    else setStep({ kind: 'noShift' });
+  }
+
   async function lookup(c: string, resolveVolunteerId?: number) {
     setBusy(true); setErr(null);
     try {
-      const r = await kiosk.quickLookup(secret, { code: c, resolveVolunteerId });
+      const r = await kiosk.quickLookup(secret, { code: c, resolveVolunteerId, ...(mode === 'center' ? { forCenter: true } : {}) });
       if (r.data.needsPick) { setStep({ kind: 'names', code: c, candidates: r.data.candidates ?? [] }); return; }
       // Two drivers on one code: tapping the name is the confirmation.
-      if (resolveVolunteerId) loadPicks(r.data);
+      if (resolveVolunteerId) signedIn(r.data);
       else setStep({ kind: 'confirm', data: r.data });
     } catch (e: any) {
-      setErr(e?.status === 404 ? "We don't know that code. Try again." : (e?.message || 'Something went wrong. Please try again.'));
+      setErr(isOfflineError(e) ? (noteOffline(), OFFLINE_SHEET) : e?.status === 404 ? "We don't know that code. Try again." : (e?.message || 'Something went wrong. Please try again.'));
       setCode('');
     } finally { setBusy(false); }
   }
   // Oct 30 client: a scanned name tag = the same as typing the 4 digits (the tag already says who).
   async function lookupTag(token: string) {
     setScanning(false); setBusy(true); setErr(null);
-    try { loadPicks((await kiosk.quickLookupQr(secret, token)).data); }
-    catch (e: any) { setErr(e?.message || "This name tag wasn't recognized. Please type your 4-digit code."); }
+    try { signedIn((await kiosk.quickLookupQr(secret, token, mode === 'center')).data); }
+    catch (e: any) { setErr(isOfflineError(e) ? (noteOffline(), OFFLINE_SHEET) : e?.message || "This name tag wasn't recognized. Please type your 4-digit code."); }
     finally { setBusy(false); }
   }
   function addDigit(d: string) {
@@ -304,6 +396,7 @@ export function QuickKiosk({ secret }: { secret: string }) {
 
   useEffect(() => {
     if (step.kind !== 'code' && step.kind !== 'confirm') return;
+    if (mode !== 'driver' && mode !== 'center') return; // Dec 23 client (#12): not on the side-menu forms
     function onKey(e: KeyboardEvent) {
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return;
@@ -314,7 +407,7 @@ export function QuickKiosk({ secret }: { secret: string }) {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [step.kind, busy]);
+  }, [step.kind, busy, mode]);
 
   async function startGuest() {
     if (!guestName.trim()) { setErr('Please enter your name.'); return; }
@@ -324,7 +417,7 @@ export function QuickKiosk({ secret }: { secret: string }) {
       setWho({ volunteerId: null, name: guestName.trim(), firstName: guestName.trim().split(/\s+/)[0], unitNumber: null, guestPhone: guestPhone.trim() });
       setRows([]); setStores(r.data); setShowAll(true); setSearch(''); setNewStore(null);
       setStep({ kind: 'pick' });
-    } catch (e: any) { setErr(e?.message || 'Something went wrong. Please try again.'); }
+    } catch (e: any) { setErr(isOfflineError(e) ? (noteOffline(), OFFLINE_SHEET) : e?.message || 'Something went wrong. Please try again.'); }
     finally { setBusy(false); }
   }
 
@@ -391,23 +484,41 @@ export function QuickKiosk({ secret }: { secret: string }) {
   };
 
   // ---------- save + print ----------
-  async function finish(print: boolean) {
+  async function finish(print: boolean, sure = false) {
     if (!who || ordered.length === 0 || saving.current) return;
+    // Dec 24 bug: 2+ of his pickups on the screen, food from some of them, one left out → ask first.
+    const minePickups = rows.filter((r) => r.pickupId != null);
+    const leftOut = minePickups.filter((r) => !usedPlaces.has(r.key));
+    if (!sure && !requestId.current && minePickups.length >= 2 && leftOut.length > 0 && leftOut.length < minePickups.length) {
+      setSkipAsk({ print, names: [...new Set(leftOut.map((r) => r.label))] });
+      return;
+    }
+    // Dec 24 bug: the same drop-off (same person, same stores + food) saved again within 3 minutes = a mistake;
+    // say so first. A second tap saves it anyway (really more of the same food).
+    const sig = ordered.map((l) => `${places.find((x) => x.key === l.place)?.label ?? ''}|${l.container}|${l.count}|${l.kind ?? ''}`).sort().join(';');
+    const prev = readLastDrop();
+    if (!requestId.current && prev && prev.who === whoKey(who) && prev.sig === sig && Date.now() - prev.at < 3 * 60_000 && repeatOk.current !== sig) {
+      repeatOk.current = sig;
+      setErr(`This drop-off was already saved at ${nyClock(prev.at)}. Nothing more to do. If this is more food, tap again.`);
+      return;
+    }
     saving.current = true;
     if (!requestId.current) requestId.current = (globalThis.crypto as any)?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
     setBusy(true); setErr(null);
+    const body = {
+      volunteerId: who.volunteerId, guestName: who.volunteerId ? undefined : who.name, guestPhone: who.guestPhone || undefined,
+      items: ordered.map((l) => {
+        const p = places.find((x) => x.key === l.place)!;
+        return { pickupId: p.pickupId, supplierId: p.supplierId, otherName: p.otherName, count: l.count,
+                 container: l.container, kind: l.kind ? KNAME[l.kind].toLowerCase() : null, note: l.note?.trim() || null };
+      }),
+    };
+    const tappedAt = Date.now();
+    const storesText = [...new Set(ordered.map((l) => places.find((x) => x.key === l.place)?.label ?? ''))].filter(Boolean).join(', ');
     try {
-      const r = await kiosk.quickFinish(secret, {
-        clientRequestId: requestId.current ?? undefined,
-        volunteerId: who.volunteerId, guestName: who.volunteerId ? undefined : who.name, guestPhone: who.guestPhone || undefined,
-        printLabels: print,
-        items: ordered.map((l) => {
-          const p = places.find((x) => x.key === l.place)!;
-          return { pickupId: p.pickupId, supplierId: p.supplierId, otherName: p.otherName, count: l.count,
-                   container: l.container, kind: l.kind ? KNAME[l.kind].toLowerCase() : null, note: l.note?.trim() || null };
-        }),
-      });
+      const r = await kiosk.quickFinish(secret, { ...body, clientRequestId: requestId.current ?? undefined, printLabels: print });
       setDropoffId(r.data.dropoffId); dropoffRef.current = r.data.dropoffId;
+      writeLastDrop({ who: whoKey(who), at: Date.now(), sig, stores: storesText });
       setSavedText(summaryOf(ordered.map((l) => ({ ...l, kind: l.kind ?? 'notsure' }))));
       if (print && r.data.labels.length) {
         setLabels(r.data.labels);
@@ -416,6 +527,16 @@ export function QuickKiosk({ secret }: { secret: string }) {
         setStep({ kind: 'thanks' });
       }
     } catch (e: any) {
+      // Dec 24 client: no internet → the drop-off is saved on this tablet and sent (once, same clientRequestId) when
+      // it's back, dated when they tapped. No labels: the printer needs the network too.
+      if (isOfflineError(e) && requestId.current) {
+        queueJob('finish', requestId.current, body, tappedAt);
+        writeLastDrop({ who: whoKey(who), at: tappedAt, sig, stores: storesText });
+        setSavedText(summaryOf(ordered.map((l) => ({ ...l, kind: l.kind ?? 'notsure' }))));
+        setQueued(true); setLabels([]);
+        setStep({ kind: 'thanks' });
+        return;
+      }
       setErr(e?.message || 'Something went wrong. Please try again.');
     } finally { setBusy(false); saving.current = false; }
   }
@@ -451,76 +572,137 @@ export function QuickKiosk({ secret }: { secret: string }) {
   }
   function skipLabels() { stopPrint.current = true; setStep({ kind: 'thanks' }); }
 
-  async function sendFeedback() {
+  async function sendFeedback(pickVolunteerId?: number) {
     const text = fb.trim();
-    if (!text || busy) return;
-    setBusy(true); setErr(null);
+    if (!text || busy || fbSending.current) return;
+    // Dec 26 owner: nobody signed in → the last 4 digits of the phone (like the sign-in), or full name + phone.
+    let from: { code?: string; pickVolunteerId?: number; reporterName?: string; reporterPhone?: string } = {};
+    if (!who) {
+      if (fbNotVol) {
+        const nm = fbName.trim().replace(/\s+/g, ' ');
+        const d = fbPhone.replace(/\D/g, '');
+        if (nm.split(' ').length < 2) { setErr('Please type your full name (first and last).'); return; }
+        if (!(d.length === 10 || (d.length === 11 && d.startsWith('1')))) { setErr('Please type your 10-digit phone number.'); return; }
+        from = { reporterName: nm, reporterPhone: fbPhone.trim() };
+      } else {
+        if (fbCode.length !== 4) { setErr("Please type the last 4 digits of your phone, or tap \"I'm not a volunteer\"."); return; }
+        from = { code: fbCode, ...(pickVolunteerId ? { pickVolunteerId } : {}) };
+      }
+    }
+    fbSending.current = true; setBusy(true); setErr(null);
     try {
-      await kiosk.feedback(secret, { dropoffId, volunteerId: who?.volunteerId ?? null, name: who?.name ?? null, text });
+      await kiosk.feedback(secret, { dropoffId, volunteerId: who?.volunteerId ?? null, name: who?.name ?? null, text, ...from });
       setStep({ kind: 'sent' });
-    } catch (e: any) { setErr(e?.message || 'Could not send. Please try again.'); }
-    finally { setBusy(false); }
+    } catch (e: any) {
+      // Dec 26 owner: two people have this code → "Which one are you?" (tap a name = send again with that person).
+      if (e?.status === 409 && e?.body?.error === 'needs_pick' && Array.isArray(e.body.candidates) && e.body.candidates.length) {
+        setFbPick(e.body.candidates.map((c: any) => ({ volunteerId: Number(c.volunteerId), name: String(c.name ?? '') })));
+      } else setErr(e?.message || 'Could not send. Please try again.');
+    }
+    finally { setBusy(false); fbSending.current = false; }
   }
 
   // ======================================================================
   // Screens
   const topbar = (leftEl: React.ReactNode, right: React.ReactNode) => (
     <div className={`flex-none flex items-center justify-between ${P ? 'h-[88px] pl-[28px]' : 'h-[84px] pl-[36px]'} pr-[76px]`}>
-      <div>{leftEl ?? <span className="text-[22px] font-extrabold text-forest tracking-[.01em]">Zeh L'Zeh drop-off</span>}</div>
-      <div className="flex items-center gap-[14px]">{right}</div>
+      <div className="flex-none">{leftEl ?? <span className="text-[22px] font-extrabold text-forest tracking-[.01em]">{showRail ? "Zeh L'Zeh" : "Zeh L'Zeh drop-off"}</span>}</div>
+      {/* Dec 24 client: offline banner / "Sent ✓" (in the top bar, so it never covers a button) */}
+      {outbox.offline ? (
+        <div data-kiosk-offline role="status" className="flex-1 min-w-0 mx-4 flex items-center gap-3 rounded-[16px] bg-[#FFF1D6] border-[3px] border-[#F0C987] px-4 py-[6px] text-[#7A4B12]">
+          <span className="text-[24px] leading-none flex-none" aria-hidden>📶</span>
+          <span className="min-w-0 text-[17px] font-extrabold leading-[1.2]">
+            No internet. We'll save your drop-off and send it when it's back{outbox.waiting ? ` · ${outbox.waiting} waiting` : ''}
+          </span>
+        </div>
+      ) : outbox.sent ? (
+        <div data-kiosk-sent role="status" className="mx-4 rounded-[16px] bg-sage border-[3px] border-sage-line px-5 py-[6px] text-[20px] font-extrabold text-forest">Sent ✓</div>
+      ) : outbox.waiting ? (
+        <div className="mx-4 text-[17px] font-bold text-muted">Sending saved drop-off…</div>
+      ) : null}
+      <div className="flex-none flex items-center gap-[14px]">{right}</div>
     </div>
   );
   const startOver = <button type="button" onClick={() => void freshStart()} className={LINK}>Start over</button>;
+  // Dec 23 client (#12): the side menu shows on the start screens (Driver / Help in the Center code pad, the side-menu forms,
+  // Feedback); once someone goes on (stores, food, labels, center card…) the screen is full width as before.
+  const showRail = step.kind === 'code' || step.kind === 'confirm' || (mode === 'feedback' && step.kind === 'feedback');
+  const R = showRail;
   const errBox = (cls = '') => err && <div className={`text-clay text-[22px] font-bold text-center bg-clay/10 rounded-[16px] py-3 px-5 ${cls}`}>{err}</div>;
 
   let body: React.ReactNode;
 
-  if (step.kind === 'code' || step.kind === 'confirm') {
+  if (step.kind === 'code' && mode === 'volunteer') {
+    body = <NewVolunteerScreen key={modeKey} secret={secret} P={P} topbar={topbar(null, null)} onDone={modeDone} onTyped={setModeTyped} />;
+  } else if (step.kind === 'code' && mode === 'store') {
+    body = <NewStoreScreen key={modeKey} secret={secret} P={P} topbar={topbar(null, null)} onDone={modeDone} onTyped={setModeTyped} />;
+  } else if (step.kind === 'code' && mode === 'pickups') {
+    body = <PickupsNeededScreen key={modeKey} secret={secret} P={P} topbar={topbar(null, null)} onFinish={() => void freshStart()} initialPickupId={pickupsFocus}
+                                onScanTag={(h) => { tagHandler.current = h; setScanning(true); }} />;
+  } else if (step.kind === 'code' && mode === 'admin') {
+    body = <AdminScreen key={modeKey} secret={secret} P={P} topbar={topbar(null, null)} onDone={modeDone} onTyped={setModeTyped}
+                        kioskModeOn={kioskModeOn} onKioskMode={onKioskMode && ((on) => { resetAll(); onKioskMode(on); })}
+                        onStartOver={() => void freshStart()} onRefresh={onRefresh} onExitKiosk={onExitKiosk} />;
+  } else if (step.kind === 'code' || step.kind === 'confirm') {
     const confirm = step.kind === 'confirm' ? step.data : null;
-    const keyCls = `rounded-[24px] bg-paper border-[3px] border-line shadow-[0_4px_0_#E0D8C6] font-extrabold text-ink transition-transform ${P ? (confirm ? 'h-[112px] text-[58px]' : 'h-[142px] text-[58px]') : 'h-[128px] text-[50px]'}`;
+    const isCenter = mode === 'center';
+    // Dec 24 client (mockup C): the bottom section shows on the Driver start screen when either list has something.
+    // While it shows the keys are smaller (owner OK: about 100 px portrait / 84 px landscape at least) and the
+    // portrait gap under "I'm new / I have no code" is closed; both lists empty → the normal sizes below.
+    const B = !confirm && mode === 'driver' && board.has;
+    const keyCls = `rounded-[24px] bg-paper border-[3px] border-line shadow-[0_4px_0_#E0D8C6] font-extrabold text-ink transition-transform ${P ? (confirm ? 'h-[112px] text-[58px]' : B ? 'h-[108px] text-[54px]' : 'h-[142px] text-[58px]') : B ? 'h-[96px] text-[46px]' : R ? 'h-[120px] text-[48px]' : 'h-[128px] text-[50px]'}`;
     const wordCls = `${keyCls} !text-muted ${P ? '!text-[28px]' : '!text-[26px]'}`;
     const keypad = (
-      <div className={`grid grid-cols-3 ${P ? 'gap-[18px] self-end' : 'gap-4'} ${confirm ? 'opacity-35 pointer-events-none' : ''}`}>
-        {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => <TapButton key={n} onTap={() => addDigit(String(n))} disabled={!!confirm} className={keyCls}>{n}</TapButton>)}
-        <TapButton onTap={backspace} disabled={!!confirm} className={wordCls}>Delete</TapButton>
-        <TapButton onTap={() => addDigit('0')} disabled={!!confirm} className={keyCls}>0</TapButton>
-        <TapButton onTap={() => { setCode(''); setErr(null); }} disabled={!!confirm} className={wordCls}>Clear</TapButton>
+      <div className={`grid grid-cols-3 ${P ? (B ? 'gap-[18px] flex-none mt-[22px]' : 'gap-[18px] self-end') : 'gap-4'} ${confirm ? 'opacity-35 pointer-events-none' : ''}`}>
+        {/* Dec 24 client: keys count on touch (KeyButton) — fast typing lost a digit with TapButton (counts on lift). */}
+        {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => <KeyButton key={n} onKey={() => addDigit(String(n))} disabled={!!confirm} className={keyCls}>{n}</KeyButton>)}
+        <KeyButton onKey={backspace} disabled={!!confirm} className={wordCls}>Delete</KeyButton>
+        <KeyButton onKey={() => addDigit('0')} disabled={!!confirm} className={keyCls}>0</KeyButton>
+        <KeyButton onKey={() => { setCode(''); setErr(null); }} disabled={!!confirm} className={wordCls}>Clear</KeyButton>
       </div>
     );
     const head = (
-      <div className={P ? 'text-center flex flex-col items-center' : ''}>
-        <div className={`${H1} ${P ? 'text-[50px]' : 'text-[52px]'}`}>Drop off food</div>
+      <div className={P ? 'relative text-center flex flex-col items-center' : ''}>
+        {/* Dec 24: portrait has no room for a message under the code boxes (the keypad went off the bottom); it covers the title instead */}
+        {P && (err || busy) && !confirm && (
+          <div data-kiosk-code-msg className="absolute inset-x-0 top-0 h-[99px] z-[1] bg-cream flex items-center justify-center">
+            {err ? errBox('w-full !py-2 leading-[1.3]') : <div className="text-[24px] text-muted font-bold">Checking…</div>}
+          </div>
+        )}
+        <div className={`${H1} ${P ? 'text-[50px]' : B ? 'text-[46px]' : 'text-[52px]'}`}>{isCenter ? 'Help in the Center' : 'Drop off food'}</div>
         <div className="text-[24px] text-muted mt-[10px]">Type the last 4 digits of your phone</div>
-        <div className={`flex ${P ? 'gap-5 mt-7' : 'gap-[18px] mt-[34px]'}`}>
+        <div className={`flex ${P ? (B ? 'gap-5 mt-5' : 'gap-5 mt-7') : B ? 'gap-[18px] mt-[18px]' : 'gap-[18px] mt-[34px]'}`}>
           {[0, 1, 2, 3].map((i) => (
-            <div key={i} className={`grid place-items-center rounded-[20px] border-[3px] font-extrabold text-forest ${P ? 'w-[120px] h-[132px] text-[64px]' : 'w-[96px] h-[116px] text-[58px]'} ${code[i] ? 'border-forest bg-sage' : 'border-line-2 bg-paper'}`}>
+            <div key={i} className={`grid place-items-center rounded-[20px] border-[3px] font-extrabold text-forest ${P ? (B ? 'w-[120px] h-[116px] text-[64px]' : 'w-[120px] h-[132px] text-[64px]') : B ? 'w-[96px] h-[100px] text-[56px]' : 'w-[96px] h-[116px] text-[58px]'} ${code[i] ? 'border-forest bg-sage' : 'border-line-2 bg-paper'}`}>
               {code[i] ?? ''}
             </div>
           ))}
         </div>
         {confirm ? (
-          <div className={`bg-paper border-[3px] border-forest rounded-[26px] px-[30px] py-[26px] shadow-[0_10px_30px_rgba(28,42,33,.08)] text-left ${P ? 'w-full mt-7' : 'w-[560px] mt-[34px]'}`}>
-            <div className="flex items-center gap-[18px] text-[40px] font-extrabold text-ink">
+          <div className={`bg-paper border-[3px] border-forest rounded-[26px] px-[30px] py-[26px] shadow-[0_10px_30px_rgba(28,42,33,.08)] text-left ${P ? 'w-full mt-7' : R ? 'w-full mt-[34px]' : 'w-[560px] mt-[34px]'}`}>
+            <div className="flex items-center gap-[18px] text-[36px] leading-[1.12] font-extrabold text-ink min-w-0">
               <span className="w-[58px] h-[58px] rounded-full bg-forest text-paper grid place-items-center text-[34px] font-black flex-none">✓</span>
-              <span className="truncate">Hi {shortName(confirm.name)}{confirm.unitNumber != null ? ` #${confirm.unitNumber}` : ''}</span>
+              <span className="min-w-0 line-clamp-2 break-words">Hi {shortName(confirm.name)}{confirm.unitNumber != null ? ` #${confirm.unitNumber}` : ''}</span>
             </div>
             <div className="flex gap-4 mt-[22px]">
-              <TapButton onTap={() => loadPicks(confirm)} className={`${BTN_PRIMARY} flex-1 h-[96px] text-[30px]`} downClass="scale-[.98]">Yes, that's me</TapButton>
+              <TapButton onTap={() => signedIn(confirm)} className={`${BTN_PRIMARY} flex-1 h-[96px] text-[30px]`} downClass="scale-[.98]">Yes, that's me</TapButton>
               <TapButton onTap={clearCode} className={`${BTN_QUIET} h-[96px] text-[22px]`} downClass="!bg-sage">Not me</TapButton>
             </div>
           </div>
         ) : (
-          <div className={`flex flex-col ${P ? 'items-center mt-7' : 'items-start mt-[30px]'} gap-3`}>
-            {err ? errBox('max-w-[620px]') : busy ? <div className="text-[22px] text-muted font-bold py-3">Checking…</div> : null}
+          <div className={`flex flex-col ${P ? (B ? 'items-center mt-5' : 'items-center mt-7') : B ? 'items-start mt-4' : 'items-start mt-[30px]'} gap-3`}>
+            {P ? null : err ? errBox(R ? 'max-w-full' : 'max-w-[620px]') : busy ? <div className="text-[22px] text-muted font-bold py-3">Checking…</div> : null}
             {/* Oct 30 client: sign in with the QR code on the driver's name tag */}
             <TapButton onTap={() => { setErr(null); setScanning(true); }} disabled={busy} ariaLabel="Scan my name tag"
                        className={`h-[72px] ${P ? 'w-[420px]' : 'w-[440px]'} rounded-[20px] border-[3px] border-forest bg-sage text-forest text-[24px] font-extrabold transition-transform`}>
               📷 Scan my name tag
             </TapButton>
-            <button type="button" onClick={() => { setErr(null); setStep({ kind: 'guest' }); }}
-                    className="text-[22px] font-extrabold text-forest underline underline-offset-4 py-[10px]">
-              I'm new / I have no code
-            </button>
+            {!isCenter && (
+              <button type="button" onClick={() => { setErr(null); setStep({ kind: 'guest' }); }}
+                      className="text-[22px] font-extrabold text-forest underline underline-offset-4 py-[10px]">
+                I'm new / I have no code
+              </button>
+            )}
           </div>
         )}
       </div>
@@ -528,10 +710,21 @@ export function QuickKiosk({ secret }: { secret: string }) {
     body = (
       <>
         {topbar(null, null)}
-        {P ? (
-          <div className="flex-1 grid grid-rows-[auto_1fr] gap-[30px] px-10 pt-5 pb-[84px] min-h-0">{head}{keypad}</div>
+        {P && B ? (
+          <div data-kiosk-with-board className="flex-1 flex flex-col px-10 pt-2 pb-[10px] min-h-0">
+            {head}{keypad}
+            <div className="flex-1 min-h-[8px]" />
+            <IdleBoard P={P} data={board} onTake={(id) => openPickupsFrom(id)} onMore={() => openPickupsFrom(null)} />
+          </div>
+        ) : B ? (
+          <div data-kiosk-with-board className="flex-1 flex flex-col min-h-0 px-[36px] pb-[10px]">
+            <div className="flex-1 grid grid-cols-[minmax(0,1fr)_480px] gap-8 pt-[4px] pb-[10px] items-center min-h-0">{head}{keypad}</div>
+            <IdleBoard P={P} data={board} onTake={(id) => openPickupsFrom(id)} onMore={() => openPickupsFrom(null)} />
+          </div>
+        ) : P ? (
+          <div className="flex-1 grid grid-cols-[minmax(0,1fr)] grid-rows-[auto_1fr] gap-[30px] px-10 pt-5 pb-[84px] min-h-0">{head}{keypad}</div>
         ) : (
-          <div className="flex-1 grid grid-cols-[1fr_520px] gap-10 px-[60px] pt-[10px] pb-10 items-center min-h-0">{head}{keypad}</div>
+          <div className={`flex-1 grid ${R ? 'grid-cols-[minmax(0,1fr)_480px] gap-8 px-[36px]' : 'grid-cols-[minmax(0,1fr)_520px] gap-10 px-[60px]'} pt-[10px] pb-10 items-center min-h-0`}>{head}{keypad}</div>
         )}
       </>
     );
@@ -571,6 +764,12 @@ export function QuickKiosk({ secret }: { secret: string }) {
         </div>
       </>
     );
+  } else if (step.kind === 'noShift' && who?.volunteerId) {
+    body = (
+      <CenterNoShiftAsk secret={secret} volunteerId={who.volunteerId} P={P} topbar={topbar(startOver, <WhoChip who={who} />)}
+                        onBack={() => void freshStart()}
+                        onSignedIn={(done, card) => { if (card) setCenter(card); setCenterDone(done); setStep({ kind: 'center' }); }} />
+    );
   } else if (step.kind === 'choose' && center) {
     body = (
       <>
@@ -578,16 +777,18 @@ export function QuickKiosk({ secret }: { secret: string }) {
         <CenterChoice name={whoText(who)} card={center} P={P} onFood={() => setStep({ kind: 'pick' })} onCenter={() => setStep({ kind: 'center' })} />
       </>
     );
-  } else if (step.kind === 'center' && center && who?.volunteerId) {
+  } else if (step.kind === 'center' && (center || centerDone) && who?.volunteerId) {
     body = (
-      <CenterHelpScreen secret={secret} volunteerId={who.volunteerId} firstName={who.firstName} card={center} P={P}
+      <CenterHelpScreen secret={secret} volunteerId={who.volunteerId} firstName={who.firstName} card={center ?? EMPTY_CARD} P={P} initialDone={centerDone}
                         onCard={setCenter} onFood={() => setStep({ kind: 'pick' })} onFinish={() => void freshStart()} onFeedback={() => { setErr(null); setStep({ kind: 'feedback' }); }}
                         topbar={topbar(startOver, <WhoChip who={who} />)} />
     );
   } else if (step.kind === 'pick' || step.kind === 'choose' || step.kind === 'center') {
     const q = search.trim().toLowerCase();
     // Nov 8 client: the complete list stays (owner) — only the stray-tap guard in choose().
-    const matches = stores.filter((s) => !q || s.supplierName.toLowerCase().includes(q) || s.city.toLowerCase().includes(q)).slice(0, q ? 40 : 1000);
+    // Dec 23 client: also its steady's name ("Viznitz" finds the store saved as "Visznitz 15 Elion Rd"); the store shows once.
+    const matches = stores.filter((s) => !q || s.supplierName.toLowerCase().includes(q) || s.city.toLowerCase().includes(q)
+      || (s.steadyNames ?? []).some((n) => n.toLowerCase().includes(q))).slice(0, q ? 40 : 1000);
     const mine = rows.filter((r) => !usedPlaces.has(r.key));
     const listOpen = showAll || mine.length === 0;
     const hasFood = live.length > 0;
@@ -600,11 +801,28 @@ export function QuickKiosk({ secret }: { secret: string }) {
         <div className={`flex-1 min-h-0 overflow-y-auto pb-8 ${P ? 'px-10 pt-6' : 'w-[940px] mx-auto pt-1'}`}>
           <div className={`${H1} text-[48px]`}>{hasFood ? 'Which other store?' : 'Where is this food from?'}</div>
           <div className="text-[24px] text-muted mt-[10px]">{mine.length ? 'Your pickups for today are first. Tap one.' : 'Find the store.'}</div>
+          {/* Dec 24 bug: an empty list with no words made drivers re-do a finished drop-off. Say why it's empty. */}
+          {!mine.length && !hasFood && who?.volunteerId != null && (() => {
+            const ld = readLastDrop();
+            const today = nyDayOf(Date.now());
+            // Dec 24: the server's answer (any tablet) when it gives one; otherwise this tablet's memory.
+            const sAt = serverLast ? Date.parse(serverLast.at) : NaN;
+            const done = serverLast !== undefined
+              ? (serverLast && Number.isFinite(sAt) && nyDayOf(sAt) === today
+                ? { at: sAt, stores: (Array.isArray(serverLast.stores) ? serverLast.stores : []).filter(Boolean).join(', ') } : null)
+              : (ld && ld.who === whoKey(who) && nyDayOf(ld.at) === today ? ld : null);
+            return (
+              <div data-kiosk-empty-note className="mt-4 rounded-[18px] bg-sage/60 border-[3px] border-sage-line px-5 py-4 text-[24px] font-bold text-ink leading-[1.3]">
+                {done ? `You already dropped off${done.stores ? ` at ${done.stores}` : ''} at ${nyClock(done.at)} (New York time). Bringing more? Search for the store below.`
+                      : 'No pickups waiting for you right now. Search for the store below.'}
+              </div>
+            );
+          })()}
           {centerBig && !hasFood && (
             <TapButton onTap={() => setStep({ kind: 'center' })} ariaLabel="Center help"
                        className={`w-full flex items-center gap-[26px] bg-sage border-[3px] border-forest rounded-[26px] ${P ? 'px-7 py-7 mt-5' : 'px-8 py-[26px] mt-[18px]'} text-left shadow-[0_4px_0_#CFE0CC]`}
                        downClass="scale-[.99]">
-              <span className="w-[78px] h-[78px] rounded-[20px] bg-paper grid place-items-center flex-none text-[44px]">🧹</span>
+              <span className="w-[78px] h-[78px] rounded-[20px] bg-paper grid place-items-center flex-none text-[44px] overflow-hidden"><img src={`${(import.meta as any).env?.BASE_URL ?? '/'}kiosk-volunteer-box.png`} alt="" aria-hidden className="h-[70px] w-[70px] rounded-[16px] object-cover" />{/* Dec 24 Yakov: volunteer with a box, not a broom */}</span>
               <span className="min-w-0">
                 <span className={`block font-extrabold text-ink ${P ? 'text-[36px]' : 'text-[38px]'}`}>Center help</span>
                 <span className="block text-[21px] text-forest font-bold mt-1">{center?.open ? 'You are punched in · tap to punch out' : 'You have a shift today · tap to punch in'}</span>
@@ -724,7 +942,7 @@ export function QuickKiosk({ secret }: { secret: string }) {
                 </div>
               </div>
               {open && (
-                <div className="grid grid-cols-5 gap-2 mt-3">
+                <div className="grid grid-cols-6 gap-2 mt-3">
                   {KINDS.map((k) => {
                     const st = KSTYLE[k];
                     const sel = l.kind === k;
@@ -868,6 +1086,14 @@ export function QuickKiosk({ secret }: { secret: string }) {
           <div className="w-[132px] h-[132px] rounded-full bg-forest text-paper grid place-items-center text-[78px] font-black shadow-[0_0_0_16px_#E5EEE2]">✓</div>
           <div className={`${H1} ${P ? 'text-[50px]' : 'text-[52px]'} mt-[34px]`}>Thank you, {who?.firstName ?? ''}!</div>
           {savedText && <div className="text-[24px] text-ink mt-3">Saved: {places.length === 1 ? `${places[0].label} · ` : ''}{savedText}</div>}
+          {queued ? (
+            // Dec 24 client: saved on this tablet with no internet (feedback needs the internet, so not asked now)
+            <div data-kiosk-queued className={`mt-9 bg-[#FFF1D6] border-[3px] border-[#F0C987] rounded-[28px] text-[#7A4B12] ${P ? 'w-full px-[30px] py-8' : 'w-[980px] px-10 py-7'}`}>
+              <div className="text-[32px] font-extrabold leading-[1.2]">No internet right now. Your drop-off is saved on this tablet.</div>
+              <div className="text-[24px] font-bold mt-3 leading-[1.3]">We'll send it to the office as soon as the internet is back. No labels without internet: please write your name on the food.</div>
+              <TapButton onTap={() => void freshStart()} className={`${BTN_PRIMARY} ${P ? 'w-full h-[104px]' : 'w-[330px] h-[96px]'} text-[30px] mt-6`} downClass="scale-[.99]">Done</TapButton>
+            </div>
+          ) : (
           <div className={`mt-9 bg-paper border-[3px] border-line rounded-[28px] ${P ? 'w-full px-[30px] py-8' : 'w-[980px] px-10 py-7'}`}>
             <div className="text-[32px] font-extrabold text-ink">Any feedback, or any problem we should know about?</div>
             <div className={`flex gap-[18px] justify-center mt-[22px] ${P ? 'flex-col items-stretch' : ''}`}>
@@ -875,6 +1101,35 @@ export function QuickKiosk({ secret }: { secret: string }) {
               <TapButton onTap={() => void freshStart()} className={`${BTN_OUTLINE} ${P ? 'h-[104px]' : 'w-[240px] h-[96px]'} text-[26px]`} downClass="!bg-sage">No thanks</TapButton>
             </div>
           </div>
+          )}
+          {!who?.volunteerId && dropoffId != null && (
+            <div data-kiosk-join className={`mt-6 bg-sage/60 border-[3px] border-sage-line rounded-[28px] ${P ? 'w-full px-[30px] py-6' : 'w-[980px] px-10 py-6'}`}>
+              {join.sent ? (
+                <div className="text-[30px] font-extrabold text-forest">✅ Sent! Check your phone for the sign-up link.</div>
+              ) : (
+                <>
+                  <div className="text-[32px] font-extrabold text-ink">Want to join us as a volunteer?</div>
+                  {join.open || !(who?.guestPhone && who.guestPhone.replace(/\D/g, '').length >= 10) ? (
+                    <div className={`flex gap-[14px] justify-center mt-[18px] ${P ? 'flex-col items-stretch' : ''}`}>
+                      <input value={join.phone} onChange={(e) => { setJoin((j) => ({ ...j, phone: e.target.value, err: null })); setLeft(30); }} onFocus={() => setLeft(30)}
+                             placeholder="Your cell phone" inputMode="tel"
+                             className={`rounded-[18px] border-[3px] border-forest bg-paper px-5 text-[28px] text-ink outline-none ${P ? 'h-[96px]' : 'w-[420px] h-[96px]'}`} />
+                      <TapButton onTap={() => void sendJoin(join.phone)} className={`${BTN_PRIMARY} ${P ? 'h-[104px]' : 'w-[400px] h-[96px]'} text-[28px]`} downClass="scale-[.99]">
+                        {join.busy ? 'Sending…' : '📲 Text me the sign-up link'}
+                      </TapButton>
+                    </div>
+                  ) : (
+                    <div className="flex justify-center mt-[18px]">
+                      <TapButton onTap={() => void sendJoin(who!.guestPhone!)} className={`${BTN_PRIMARY} ${P ? 'h-[104px] w-full' : 'w-[560px] h-[96px]'} text-[28px]`} downClass="scale-[.99]">
+                        {join.busy ? 'Sending…' : `📲 Text me a sign-up link`}
+                      </TapButton>
+                    </div>
+                  )}
+                  {join.err && <div className="mt-3 text-[24px] font-bold text-clay">{join.err}</div>}
+                </>
+              )}
+            </div>
+          )}
         </div>
         <div className={`absolute flex items-center gap-3 text-[18px] text-muted font-bold ${P ? 'left-0 right-0 justify-center bottom-[34px] text-[20px]' : 'bottom-[26px] right-[36px]'}`}>
           Back to start in {Math.max(0, left)}s <Ring left={Math.max(0, left)} of={THANKS_SECONDS} />
@@ -888,8 +1143,55 @@ export function QuickKiosk({ secret }: { secret: string }) {
         <div className={`flex-1 min-h-0 flex flex-col items-center text-center pt-[10px] ${P ? 'px-10' : 'px-20'}`}>
           <div className={`${H1} text-[46px]`}>Tell us</div>
           <div className="text-[24px] text-muted mt-[10px]">Anything at all. It goes straight to the office.</div>
-          <textarea value={fb} onChange={(e) => setFb(e.target.value.slice(0, 1000))} placeholder="Type here…" autoFocus
-                    className={`mt-[22px] rounded-[22px] border-[3px] border-forest bg-paper px-6 py-5 text-[28px] text-ink resize-none outline-none text-left ${P ? 'w-full h-[300px]' : 'w-[860px] h-[190px]'}`}
+          {/* Dec 26 owner: nobody signed in → who is it from (last 4 of the phone like the sign-in, or full name + phone). */}
+          {!who && (
+            <div data-kiosk-fb-who={fbNotVol ? 'not-volunteer' : fbPick ? 'pick' : 'code'} className={`text-left ${P ? 'w-full mt-[22px]' : 'w-[860px] mt-[16px]'}`}>
+              {!fbNotVol && fbPick ? (
+                <>
+                  <div className="text-[24px] font-extrabold text-ink">Which one are you?</div>
+                  <div className={`mt-2 ${P ? 'space-y-3' : 'grid grid-cols-2 gap-4'}`}>
+                    {fbPick.map((c) => (
+                      <TapButton key={c.volunteerId} onTap={() => void sendFeedback(c.volunteerId)} disabled={busy || !fb.trim()}
+                                 className={`w-full flex items-center gap-4 bg-paper border-[3px] border-line rounded-[22px] px-7 ${P ? 'h-[84px]' : 'h-[76px]'} text-left shadow-[0_4px_0_#E0D8C6] text-[30px] font-extrabold text-ink`}>
+                        {c.name}<span className="ml-auto text-[40px] text-forest">›</span>
+                      </TapButton>
+                    ))}
+                  </div>
+                  <button type="button" onClick={() => { setErr(null); setFbPick(null); }} className={`${LINK} mt-1`}>Not me: change the 4 digits</button>
+                </>
+              ) : !fbNotVol ? (
+                <>
+                  <label htmlFor="kiosk-fb-code" className="block text-[24px] font-extrabold text-ink">Last 4 digits of your phone</label>
+                  <div className="mt-2 flex items-stretch gap-4">
+                    <input id="kiosk-fb-code" value={fbCode} inputMode="numeric" pattern="[0-9]*" maxLength={4} autoComplete="off" autoFocus placeholder="4 digits"
+                           onChange={(e) => { setErr(null); setFbPick(null); setFbCode(e.target.value.replace(/\D/g, '').slice(0, 4)); }}
+                           className={`min-w-0 flex-1 rounded-[20px] border-[3px] border-line-2 bg-paper px-6 ${P ? 'h-[84px]' : 'h-[76px]'} text-[30px] font-bold tracking-[.3em] text-ink outline-none focus:border-forest`}
+                           style={{ userSelect: 'text', WebkitUserSelect: 'text' } as React.CSSProperties} />
+                    <TapButton onTap={() => { setErr(null); setFbNotVol(true); }} className={`${BTN_OUTLINE} flex-none px-6 text-[24px]`} downClass="!bg-sage">
+                      I'm not a volunteer
+                    </TapButton>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="text-[24px] font-extrabold text-ink">Not a volunteer? Your full name and phone</div>
+                  <div className={`mt-2 ${P ? 'space-y-3' : 'grid grid-cols-2 gap-4'}`}>
+                    <input value={fbName} autoComplete="off" autoFocus placeholder="Full name" maxLength={120} aria-label="Full name"
+                           onChange={(e) => { setErr(null); setFbName(e.target.value); }}
+                           className={`w-full rounded-[20px] border-[3px] border-line-2 bg-paper px-6 ${P ? 'h-[84px]' : 'h-[76px]'} text-[28px] text-ink outline-none focus:border-forest`}
+                           style={{ userSelect: 'text', WebkitUserSelect: 'text' } as React.CSSProperties} />
+                    <input value={fbPhone} autoComplete="off" inputMode="tel" placeholder="Phone (10 digits)" maxLength={20} aria-label="Phone"
+                           onChange={(e) => { setErr(null); setFbPhone(e.target.value); }}
+                           className={`w-full rounded-[20px] border-[3px] border-line-2 bg-paper px-6 ${P ? 'h-[84px]' : 'h-[76px]'} text-[28px] text-ink outline-none focus:border-forest`}
+                           style={{ userSelect: 'text', WebkitUserSelect: 'text' } as React.CSSProperties} />
+                  </div>
+                  <button type="button" onClick={() => { setErr(null); setFbNotVol(false); }} className={`${LINK} mt-1`}>I'm a volunteer: use my 4 digits</button>
+                </>
+              )}
+            </div>
+          )}
+          <textarea value={fb} onChange={(e) => setFb(e.target.value.slice(0, 1000))} placeholder="Type here…" autoFocus={!!who}
+                    className={`${who ? 'mt-[22px]' : 'mt-[16px]'} rounded-[22px] border-[3px] border-forest bg-paper px-6 py-5 text-[28px] text-ink resize-none outline-none text-left ${P ? `w-full ${who ? 'h-[300px]' : 'h-[240px]'}` : `w-[860px] ${who ? 'h-[190px]' : 'h-[170px]'}`}`}
                     style={{ userSelect: 'text', WebkitUserSelect: 'text', outline: 'none', boxShadow: 'none' } as React.CSSProperties} />
           {errBox('mt-4')}
           <div className="flex gap-[18px] mt-[22px]">
@@ -907,8 +1209,8 @@ export function QuickKiosk({ secret }: { secret: string }) {
         {topbar(null, null)}
         <div className="flex-1 min-h-0 flex flex-col items-center justify-center text-center px-10 pb-20">
           <div className="w-[132px] h-[132px] rounded-full bg-forest text-paper grid place-items-center text-[78px] font-black shadow-[0_0_0_16px_#E5EEE2]">✓</div>
-          <div className={`${H1} text-[50px] mt-[34px]`}>Thanks, we got it.</div>
-          <div className="text-[24px] text-muted mt-[10px]">The office will see it right away.</div>
+          <div className={`${H1} text-[50px] mt-[34px]`}>{sentMsg?.title ?? 'Thanks, we got it.'}</div>
+          <div className="text-[24px] text-muted mt-[10px]">{sentMsg?.sub ?? 'The office will see it right away.'}</div>
         </div>
       </>
     );
@@ -919,10 +1221,34 @@ export function QuickKiosk({ secret }: { secret: string }) {
       <div className="no-print absolute left-0 top-0 overflow-hidden flex flex-col bg-cream text-ink font-sans select-none"
            data-kiosk-step={step.kind} data-kiosk-orientation={P ? 'portrait' : 'landscape'}
            style={{ width: stage.W, height: stage.H, transformOrigin: '0 0', transform: `translate(${stage.x}px, ${stage.y}px) scale(${stage.k})` }}>
-        {body}
+        {showRail ? (
+          <div className="flex-1 min-h-0 flex flex-row" data-kiosk-mode={mode}>
+            {/* Dec 24 client: the menu is on the right side. */}
+            <div className="flex-1 min-w-0 min-h-0 flex flex-col">{body}</div>
+            <ModeRail mode={mode} P={P} onPick={pickMode} />
+          </div>
+        ) : body}
+        {skipAsk && (
+          <div data-kiosk-skip-ask className={`absolute inset-0 z-20 bg-ink/50 flex items-center justify-center ${P ? 'px-10' : 'px-20'}`}>
+            <div className={`bg-paper border-[3px] border-forest rounded-[28px] shadow-[0_10px_30px_rgba(28,42,33,.18)] text-center ${P ? 'w-full px-[34px] py-[40px]' : 'w-[860px] px-12 py-10'}`}>
+              <div className={`${H1} text-[44px] break-words line-clamp-4`}>You didn't pick {orList(skipAsk.names)}.</div>
+              <div className="text-[30px] font-bold text-ink mt-4 leading-[1.25]">Did you bring food from there too?</div>
+              <div className={`flex gap-4 ${P ? 'flex-col mt-9' : 'mt-10'}`}>
+                <TapButton onTap={() => { setSkipAsk(null); setErr(null); changing.current = null; setShowAll(false); setSearch(''); setNewStore(null); setStep({ kind: 'pick' }); }}
+                           className={`${BTN_PRIMARY} ${P ? 'w-full' : 'flex-1'} h-[100px] text-[30px] px-4`} downClass="scale-[.99]">‹ Go back</TapButton>
+                <TapButton onTap={() => { const pr = skipAsk.print; setSkipAsk(null); void finish(pr, true); }}
+                           className={`${BTN_OUTLINE} ${P ? 'w-full' : 'flex-1'} h-[100px] text-[28px] px-4`} downClass="!bg-sage">Save anyway</TapButton>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
       {/* Outside the scaled stage: a fixed overlay inside a transform would be placed wrong. */}
-      {scanning && <NameTagScanner onToken={(t) => void lookupTag(t)} onClose={() => setScanning(false)} />}
+      {scanning && <NameTagScanner onToken={(t) => {
+        // Dec 24 client: "Pickups needed" → Accept uses the same scanner; its own handler gets the token.
+        const h = tagHandler.current; tagHandler.current = null;
+        if (h) { setScanning(false); h(t); } else void lookupTag(t);
+      }} onClose={() => { tagHandler.current = null; setScanning(false); }} />}
       {/* Browser print fallback only. */}
       {labels.length > 0 && (
         <div className="print-only">

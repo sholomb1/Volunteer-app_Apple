@@ -2,17 +2,19 @@
  * In-app DM thread component — used by the coordinator portal's Chat tabs
  * and any other "send a message to user X" surface. Auto-polls every 5s.
  */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Send } from 'lucide-react';
 import { dm, getUser } from './api';
 import { cx } from './design';
 import { msgWhen } from './display'; // Oct 27 client: "Always write date"
+import { MessageTaskButton, useTaskLinks } from './task-from-message'; // Dec 11 client: To-Do in App chat / Store chat
 
 // Oct 9 client: `big` = driver app (16px input so iPhones don't zoom, larger
 // messages + send button). Office screens leave it off and look the same.
-export function ChatThread({ userId, title, subtitle, color, big = false }: {
-  userId: number; title: string; subtitle?: string; color?: string; big?: boolean;
+// Dec 11 client: `todo` = office screens (App chat / Store chat) show "📋 To-Do" under each message.
+export function ChatThread({ userId, title, subtitle, color, big = false, todo = false }: {
+  userId: number; title: string; subtitle?: string; color?: string; big?: boolean; todo?: boolean;
 }) {
   const me = getUser();
   const qc = useQueryClient();
@@ -22,27 +24,18 @@ export function ChatThread({ userId, title, subtitle, color, big = false }: {
   const messages = useQuery({
     queryKey: ['dm', userId],
     queryFn:  () => dm.messages(userId),
-    refetchInterval: 5000,
+    refetchInterval: 10_000, refetchOnWindowFocus: true, // Dec 24 speed: 10 s (was 5), paused while hidden
   });
   const send = useMutation({
     mutationFn: (body: string) => dm.send(userId, body),
     onSuccess: () => { setText(''); qc.invalidateQueries({ queryKey: ['dm', userId] }); },
   });
 
+  const taskLinks = useTaskLinks(todo ? (messages.data?.data ?? []).map((m) => `app_chat:${m.id}`) : []);
   useEffect(() => { scrollRef.current?.scrollTo({ top: 1e6 }); }, [messages.data]);
 
-  return (
-    <div className="flex flex-col h-full bg-paper rounded-[14px] border border-line overflow-hidden">
-      <div className="flex items-center gap-3 px-4 py-3 border-b border-line">
-        {color && <span className="inline-block w-3 h-3 rounded-sm" style={{ background: color }} />}
-        <div className="min-w-0">
-          <div className={cx('font-bold truncate', big ? 'text-[17px]' : 'text-[14px]')}>{title}</div>
-          {subtitle && <div className={cx('text-muted truncate', big ? 'text-[13px]' : 'text-[11px]')}>{subtitle}</div>}
-        </div>
-      </div>
-
-      <div ref={scrollRef} className="flex-1 min-h-0 overflow-y-auto px-3 py-3 space-y-2 bg-cream/50">
-        {messages.isLoading ? (
+  // Dec 20 (audit A): memoize the message list so typing doesn't re-render every bubble.
+  const chatBody = useMemo(() => (<>{messages.isLoading ? (
           <div className="text-center text-muted text-[12px] py-4">Loading…</div>
         ) : (messages.data?.data.length ?? 0) === 0 ? (
           <div className={cx('text-center text-muted py-6', big ? 'text-[15px]' : 'text-[12px]')}>No messages yet. Say hi 👋</div>
@@ -56,10 +49,24 @@ export function ChatThread({ userId, title, subtitle, color, big = false }: {
                 <div className={cx('mt-0.5', big ? 'text-[12px]' : 'text-[10px]', mine ? 'text-paper/70' : 'text-muted')}>
                   {msgWhen(m.created_at)}
                 </div>
+                {todo && <MessageTaskButton sourceType="app_chat" sourceId={String(m.id)} text={m.body} link={taskLinks[`app_chat:${m.id}`]} dark={mine} />}
               </div>
             </div>
           );
-        })}
+        })}</>), [messages.isLoading, messages.data, taskLinks, me?.id, big, todo]);
+
+  return (
+    <div className="flex flex-col h-full bg-paper rounded-[14px] border border-line overflow-hidden">
+      <div className="flex items-center gap-3 px-4 py-3 border-b border-line">
+        {color && <span className="inline-block w-3 h-3 rounded-sm" style={{ background: color }} />}
+        <div className="min-w-0">
+          <div className={cx('font-bold truncate', big ? 'text-[17px]' : 'text-[14px]')}>{title}</div>
+          {subtitle && <div className={cx('text-muted truncate', big ? 'text-[13px]' : 'text-[11px]')}>{subtitle}</div>}
+        </div>
+      </div>
+
+      <div ref={scrollRef} className="flex-1 min-h-0 overflow-y-auto px-3 py-3 space-y-2 bg-cream/50">
+        {chatBody}
       </div>
 
       <form onSubmit={(e) => { e.preventDefault(); if (text.trim()) send.mutate(text.trim()); }}

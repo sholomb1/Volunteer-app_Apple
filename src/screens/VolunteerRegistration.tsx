@@ -146,7 +146,19 @@ export function VolunteerApplicationForm({ initial, onSubmit, submitLabel, selfE
   const [phones, setPhones]             = useState<PhonesState>(() => phonesStateFrom(a.phones, str(a.phone)));
   const phone = callNumberOf(phones);
   const [email, setEmail]               = useState(str(a.email));
-  const [homeAddress, setHomeAddress]   = useState(str(a.homeAddress || a.homeNeighborhood));
+  // Nov 23 Yakov ("it should be required to put in an application the full address"): street, town,
+  // state and ZIP are separate boxes, all required; saved as one line "12 Main St, Monsey, NY 10952".
+  const addr0 = splitMailingAddress(str(a.homeAddress || a.homeNeighborhood));
+  const [street, setStreet] = useState(addr0.street);
+  const [town, setTown]     = useState(addr0.town);
+  const [usState, setUsState] = useState(addr0.state || 'NY');
+  const [zip, setZip]       = useState(addr0.zip);
+  const onStreet = (v: string) => {
+    // A picked suggestion is "12 Main St, Monsey, NY, USA": split it into the boxes.
+    if (v.includes(',')) { const p = splitMailingAddress(v); setStreet(p.street); if (p.town) setTown(p.town); if (p.state) setUsState(p.state); if (p.zip) setZip(p.zip); }
+    else setStreet(v);
+  };
+  const homeAddress = joinMailingAddress({ street, town, state: usState, zip });
 
   // ---- Marital Status ----
   const [maritalStatus, setMaritalStatus] = useState<MaritalStatus | undefined>(opt(a.maritalStatus, ['married', 'single'] as const));
@@ -240,6 +252,10 @@ export function VolunteerApplicationForm({ initial, onSubmit, submitLabel, selfE
     }
     if (callWhen === 'times' && onCall.some((o) => !o.start || !o.end || o.start === o.end)) {
       setErr('Call times: please pick a start and an end time.'); return;
+    }
+    // Nov 23 Yakov: full mailing address required.
+    if (!/\d/.test(street) || street.trim().length < 4 || !town.trim() || !/^[A-Za-z]{2}$/.test(usState.trim()) || !/^\d{5}$/.test(zip.trim())) {
+      setErr('Please fill in your full mailing address: house number and street, town, state and 5-digit ZIP code.'); return;
     }
     // Split "Full Name" into first + last for the DB columns.
     const parts     = trimmed.split(/\s+/);
@@ -340,8 +356,14 @@ export function VolunteerApplicationForm({ initial, onSubmit, submitLabel, selfE
           <Field label="Email Address" htmlFor="vol-email">
             <Input id="vol-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" />
           </Field>
-          <Field label="Home Address">
-            <AddressAutocomplete value={homeAddress} onChange={setHomeAddress} placeholder="Start typing your street…" className="w-full rounded-[12px] border border-line bg-paper px-4 py-3 text-[15px] outline-none focus:border-forest" />
+          <Field label="Home mailing address">
+            {/* Nov 23 Yakov: full mailing address, all required */}
+            <AddressAutocomplete value={street} onChange={onStreet} placeholder="House number and street…" className="w-full rounded-[12px] border border-line bg-paper px-4 py-3 text-[15px] outline-none focus:border-forest" />
+            <div className="mt-2 grid grid-cols-[1fr_70px_100px] gap-2">
+              <Input aria-label="Town" value={town} onChange={(e) => setTown(e.target.value)} placeholder="Town" />
+              <Input aria-label="State" value={usState} onChange={(e) => setUsState(e.target.value.toUpperCase().slice(0, 2))} placeholder="NY" />
+              <Input aria-label="ZIP code" inputMode="numeric" value={zip} onChange={(e) => setZip(e.target.value.replace(/\D/g, '').slice(0, 5))} placeholder="ZIP" />
+            </div>
           </Field>
 
           <Field label="Marital Status">
@@ -703,4 +725,19 @@ function OptInSection({
       {on && <div className="mt-5 space-y-5 pl-8">{children}</div>}
     </section>
   );
+}
+
+/** Nov 23 Yakov: "12 Main St, Monsey, NY 10952" (or "…, Monsey, NY, USA") → its parts. */
+export function splitMailingAddress(raw: string): { street: string; town: string; state: string; zip: string } {
+  const t = String(raw ?? '').trim();
+  const zip = (t.match(/\b(\d{5})(?:-\d{4})?\b(?!.*\b\d{5}\b)/) ?? [])[1] ?? '';
+  const parts = t.replace(/,?\s*(USA|United States)\s*$/i, '').split(',').map((x) => x.trim()).filter(Boolean);
+  if (parts.length < 2) return { street: t, town: '', state: '', zip: '' };
+  const tail = parts.slice(2).join(' ');
+  const state = ((tail || '').match(/\b([A-Za-z]{2})\b/) ?? [])[1]?.toUpperCase() ?? '';
+  return { street: parts[0]!, town: parts[1]!.replace(/\s+\d{5}.*$/, ''), state, zip };
+}
+export function joinMailingAddress(p: { street: string; town: string; state: string; zip: string }): string {
+  const st = `${p.state.trim()} ${p.zip.trim()}`.trim();
+  return [p.street.trim(), p.town.trim(), st].filter(Boolean).join(', ');
 }

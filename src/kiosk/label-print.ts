@@ -29,8 +29,22 @@ const LS_PORT = 'zlz_label_printer_port';
 // Build-time defaults so a fresh APK install prints without needing the
 // `?printerHost=…&printerPort=…` bootstrap step. localStorage still wins so
 // an admin can override per-tablet from the URL.
-const DEFAULT_PRINTER_HOST = '192.168.1.2';
+const DEFAULT_PRINTER_HOST = '192.168.1.192';
 const DEFAULT_PRINTER_PORT = 9100;
+
+// Nov 25 2026 one-time localStorage heal: the old TSC was at 192.168.1.2 and
+// a `?printerHost=192.168.1.2` bootstrap had been persisted on the kiosk
+// tablets — that old override beat the new default forever. Force the
+// storage to the current default once per tablet (keyed by MIG_FLAG) so the
+// kiosk picks up the new printer without a manual URL-param reset.
+const MIG_FLAG = 'zlz_label_printer_migrated_192';
+try {
+  if (!localStorage.getItem(MIG_FLAG)) {
+    localStorage.setItem(LS_HOST, DEFAULT_PRINTER_HOST);
+    localStorage.removeItem(LS_PORT);
+    localStorage.setItem(MIG_FLAG, '1');
+  }
+} catch { /* private mode / SSR: default still applies */ }
 
 export const labelPrinter = {
   getHost: () => localStorage.getItem(LS_HOST) || DEFAULT_PRINTER_HOST,
@@ -165,10 +179,10 @@ export async function printLabelsStepwise(
 // Oct 30 client: the round "kind" label (new kiosk)
 // ------------------------------------------------------------
 // Same rules as the API's src/kiosk-food.ts kioskLabelFace (unit-tested there): store, date,
-// KIND big (FLEISHIG / MILCHIG / PAREVE / MIXED / NOT SURE), CONTAINER under it, "x of N".
+// KIND big (FLEISHIG / MILCHIG / PAREVE / PRODUCE / MIXED / NOT SURE), CONTAINER under it, "x of N".
 // Old quick lines ('Drop-off' / 'Item') and classic-kiosk lines (Dairy, Bakery …) are not kind
-// labels and keep the older layout.
-const KIND_WORDS = ['Fleishig', 'Milchig', 'Pareve', 'Mixed', 'Not sure'];
+// labels and keep the older layout. Dec 24 client: + Produce.
+const KIND_WORDS = ['Fleishig', 'Milchig', 'Pareve', 'Produce', 'Mixed', 'Not sure'];
 const squish = (s: unknown) => String(s ?? '').replace(/\s+/g, ' ').trim();
 export type LabelFace = { isKind: boolean; store: string[]; date: string; kind: string; container: string; count: string; caterer: boolean; sub: string; note: string[]; times: string; code: string; driver: string };
 /**

@@ -11,32 +11,14 @@
  * the map (same query key), so opening the tab costs one request.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
 import { ChevronDown, MessageSquare, Phone } from 'lucide-react';
-import { adminCRUD, type CoverageResponse, type CoverageStore, type NeighborhoodCoverage } from './api';
+import { type CoverageStore, type NeighborhoodCoverage } from './api';
 import { cx, SearchBar } from './design';
-import { displayPhone, telHref, whenText } from './display';
-
-/** One query for the panel + the map. */
-export const COVERAGE_KEY = ['coverage'] as const;
-export function useCoverage() {
-  return useQuery<CoverageResponse>({ queryKey: COVERAGE_KEY, queryFn: adminCRUD.coverage, refetchInterval: 120_000, staleTime: 60_000 });
-}
-
-/** Map + panel colors (same on both). */
-export const COVER_HEX: Record<'red' | 'orange' | 'green' | 'none', string> = {
-  red: '#C8553D', orange: '#E0972A', green: '#2F7D4A', none: '#8A8F98',
-};
-export const COVER_WORD: Record<'red' | 'orange' | 'green', string> = {
-  red: 'No drivers', orange: '1–2 drivers', green: '3+ drivers',
-};
-
-/** Panel ↔ map: tapping an area on one side opens / shows it on the other. */
-export const COVERAGE_FOCUS_EVENT = 'zlz-coverage-focus'; // panel → map: { id }
-export const COVERAGE_OPEN_EVENT = 'zlz-coverage-open';   // map → panel: { id }
-export function emitCoverage(name: string, id: number) {
-  try { window.dispatchEvent(new CustomEvent(name, { detail: { id } })); } catch { /* old browser */ }
-}
+import { displayPhone, telHref } from './display';
+// Dec 24 speed: the query, colors and events moved to coverage-shared.ts (the Live Board no longer downloads this
+// panel); re-exported here so nothing else changes.
+import { useCoverage, COVER_HEX, COVER_WORD, COVERAGE_FOCUS_EVENT, COVERAGE_OPEN_EVENT, emitCoverage, nextPickupText } from './coverage-shared';
+export { COVERAGE_KEY, useCoverage, COVER_HEX, COVER_WORD, COVERAGE_FOCUS_EVENT, COVERAGE_OPEN_EVENT, emitCoverage, nextPickupText } from './coverage-shared';
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
@@ -51,13 +33,6 @@ export function lastActiveText(iso: string | null | undefined, now: Date = new D
   if (days === 1) return 'yesterday';
   if (days < 30) return `${days} days ago`;
   return d.toLocaleDateString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', year: days > 300 ? 'numeric' : undefined });
-}
-
-/** "2026-11-04 12:00" → "Wed Nov 4 · 12:00 PM" / "tomorrow 9:00 AM". */
-export function nextPickupText(s: string | null | undefined): string {
-  if (!s) return '';
-  const [ymd, hm] = String(s).split(' ');
-  return whenText(ymd, hm);
 }
 
 function smsHref(p: string | null | undefined): string {

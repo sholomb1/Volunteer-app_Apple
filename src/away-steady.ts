@@ -56,7 +56,10 @@ export async function askAwaySteady(qc: QueryClient, volunteerId?: number, name?
       uiNotify(choice === 'release'
         ? (office ? `Done. ${who}'s steady pickups on those days will go out to other drivers.` : 'Done. Your steady pickups on those days will go out to other drivers.')
         : (office ? `Done. ${who} is back on those steady pickups.` : "Done. You're back on your steady pickups."), 'ok');
-      void qc.invalidateQueries();
+      // Dec 24 speed: a driver's own change refreshes only his lists; the office (any driver's
+      // card) still refreshes everything, as its screens show those pickups in many places.
+      if (office) void qc.invalidateQueries();
+      else for (const k of ['mine', 'open', 'open-upcoming', 'activity', 'availability', 'volunteer-self']) void qc.invalidateQueries({ queryKey: [k] });
     } catch {
       uiNotify("Couldn't save, try again.", 'err');
     }

@@ -31,8 +31,9 @@ export function useFoodCheckSetting(steadyId: number | null | undefined) {
   }, [q.data, touched]);
   const change = (v: FoodCheckSetting) => { setTouched(true); setValue(v); };
   const save = async (id: number) => {
-    // Nothing to write for a new steady left off (off is the default).
-    if (!touched && !q.data?.data?.on) return;
+    // Nothing to write when it was not changed (Dec 24 audit: one Save = fewer requests; it used
+    // to write the same setting again on every Save of a steady that has it on).
+    if (!touched) return;
     await api(`/api/steady-pickups/${id}/food-check`, {
       method: 'PUT', body: JSON.stringify({ on: value.on, leadMin: Math.round(value.hours * 60) }),
     });
@@ -140,7 +141,7 @@ export function ContactNoticeLine({ p }: { p: any }) {
   return <div className="text-[11.5px] text-muted" data-testid="contact-notice-line">📲 Contact will be texted when a driver accepts</div>;
 }
 
-export function StoreTextLines({ p }: { p: any }) {
+export function StoreTextLines({ p, part, btnCls }: { p: any; part?: 'info' | 'driver' | 'buttons' /* Dec 22 client: Live Board 4 sections */; btnCls?: string }) {
   const st: StoreTexts = p?.store_texts;
   const qc = useQueryClient();
   const held = !!st?.held;
@@ -173,27 +174,81 @@ export function StoreTextLines({ p }: { p: any }) {
   const cnShow = contactNoticeShown(p); // Oct 14 client
   if (!food && !heldOpen && !st?.told && !st?.cancel && !driverTold && !cnShow) return null;
   const who = st?.told?.action === 'store_ontheway_text' ? 'Store' : 'Donor';
+  const sendCancelOn = heldOpen && isToday && st?.food?.action !== 'food_check_answer';
+  const sendBtns = (cls?: string) => (<>
+    <button disabled={act.isPending} onClick={() => act.mutate('send')}
+            className={cls ? cx(cls, 'border-forest bg-forest text-paper hover:brightness-110 disabled:opacity-50') : 'haptic text-[11.5px] font-extrabold px-2.5 py-1 rounded-[9px] bg-forest text-paper hover:brightness-110 disabled:opacity-50'}>
+      Send to drivers
+    </button>
+    <button disabled={act.isPending}
+            onClick={() => { void uiConfirm('Cancel this pickup for today? Drivers are not texted.').then((ok) => { if (ok) act.mutate('cancel'); }); }}
+            className={cls ? cx(cls, 'border-clay text-clay hover:bg-clay-soft disabled:opacity-50') : 'haptic text-[11.5px] font-extrabold px-2.5 py-1 rounded-[9px] border border-clay text-clay hover:bg-clay-soft disabled:opacity-50'}>
+      Cancel today
+    </button>
+  </>);
+  const confBtns = (cls?: string) => (<>
+    <button disabled={conf.isPending} onClick={() => conf.mutate('confirm')}
+            className={cls ? cx(cls, 'border-forest bg-forest text-paper hover:brightness-110 disabled:opacity-50') : 'haptic text-[11.5px] font-extrabold px-2.5 py-1 rounded-[9px] bg-forest text-paper hover:brightness-110 disabled:opacity-50'}>
+      {conf.isPending && conf.variables === 'confirm' ? '…' : 'Confirm'}
+    </button>
+    <button disabled={conf.isPending}
+            onClick={() => { void uiConfirm('Decline this pickup for today? It will be cancelled and drivers will not be notified.').then((ok) => { if (ok) conf.mutate('decline'); }); }}
+            className={cls ? cx(cls, 'border-clay text-clay hover:bg-clay-soft disabled:opacity-50') : 'haptic text-[11.5px] font-extrabold px-2.5 py-1 rounded-[9px] border border-clay text-clay hover:bg-clay-soft disabled:opacity-50'}>
+      {conf.isPending && conf.variables === 'decline' ? '…' : 'Decline'}
+    </button>
+  </>);
+  const foodChip = food && <span className={cx('inline-flex items-center font-bold rounded-full px-2 py-0.5', TONE[food.tone])}>🥖 {food.text}</span>;
+  const onTheDay = <span className="text-[11.5px] font-semibold text-muted" data-testid="confirm-on-the-day">Confirm on the day</span>;
+  const driverToldEl = driverTold ? <div className="text-[11.5px] font-semibold text-muted" data-testid="driver-told">🚐 {driverTold}</div> : null;
+  const toldEl = (st?.told || st?.cancel) ? (
+    <div className="flex flex-wrap items-center gap-1.5 text-[11.5px]">
+      {st?.told && <span className="font-semibold text-muted">📲 {who} told {fmtNy(st.told.at)}</span>}
+      {st?.cancel && (
+        <span className="inline-flex items-center font-extrabold text-paper bg-clay rounded-full px-2 py-0.5"
+              title={st.cancel.cancelled
+                ? 'They texted CANCEL after being told a driver is coming. The pickup was cancelled automatically and the driver was texted — please call the driver to make sure they got it.'
+                : st.cancel.cancelled === false
+                  ? 'They texted CANCEL, but the food was already picked up, so the pickup was NOT cancelled — please check with them.'
+                  : 'They texted CANCEL after being told a driver is coming.'}>
+          ✋ {st.cancel.kind === 'store' ? 'Store' : 'Donor'} replied CANCEL {fmtNy(st.cancel.at)}{st.cancel.cancelled ? ' · cancelled' : st.cancel.cancelled === false ? ' · NOT cancelled (picked up)' : ''}
+        </span>
+      )}
+    </div>
+  ) : null;
+  // Dec 22 client (Live Board in 4 sections): the card shows these in parts — store lines, driver lines, buttons.
+  if (part === 'buttons') {
+    if (food && sendCancelOn) return sendBtns(btnCls);
+    if (!food && heldOpen && isToday) return confBtns(btnCls);
+    return null;
+  }
+  if (part === 'driver') {
+    if (!driverToldEl && !cnShow) return null;
+    return <div className="pt-0.5 space-y-1" data-testid="store-text-lines-driver">{driverToldEl}{cnShow && <ContactNoticeLine p={p} />}</div>;
+  }
+  if (part === 'info') {
+    if (!food && !heldOpen && !toldEl) return null;
+    return (
+      <div className="pt-0.5 space-y-1" data-testid="store-text-lines" onClick={(e) => e.stopPropagation()}>
+        {food && (
+          <div className="flex flex-wrap items-center gap-1.5 text-[11.5px]">
+            {foodChip}
+            {heldOpen && !isToday && st?.food?.action !== 'food_check_answer' && onTheDay}
+          </div>
+        )}
+        {!food && heldOpen && (isToday
+          ? <div className="text-[11.5px] font-bold text-[#9a7415]" data-testid="needs-confirmation-today">✋ Needs confirmation today</div>
+          : <div>{onTheDay}</div>)}
+        {toldEl}
+      </div>
+    );
+  }
   return (
     <div className="pt-0.5 space-y-1" data-testid="store-text-lines" onClick={(e) => e.stopPropagation()}>
       {food && (
         <div className="flex flex-wrap items-center gap-1.5 text-[11.5px]">
-          <span className={cx('inline-flex items-center font-bold rounded-full px-2 py-0.5', TONE[food.tone])}>🥖 {food.text}</span>
-          {heldOpen && !isToday && st?.food?.action !== 'food_check_answer' && (
-            <span className="text-[11.5px] font-semibold text-muted" data-testid="confirm-on-the-day">Confirm on the day</span>
-          )}
-          {heldOpen && isToday && st?.food?.action !== 'food_check_answer' && (
-            <>
-              <button disabled={act.isPending} onClick={() => act.mutate('send')}
-                      className="haptic text-[11.5px] font-extrabold px-2.5 py-1 rounded-[9px] bg-forest text-paper hover:brightness-110 disabled:opacity-50">
-                Send to drivers
-              </button>
-              <button disabled={act.isPending}
-                      onClick={() => { void uiConfirm('Cancel this pickup for today? Drivers are not texted.').then((ok) => { if (ok) act.mutate('cancel'); }); }}
-                      className="haptic text-[11.5px] font-extrabold px-2.5 py-1 rounded-[9px] border border-clay text-clay hover:bg-clay-soft disabled:opacity-50">
-                Cancel today
-              </button>
-            </>
-          )}
+          {foodChip}
+          {heldOpen && !isToday && st?.food?.action !== 'food_check_answer' && onTheDay}
+          {sendCancelOn && sendBtns()}
         </div>
       )}
       {/* Oct 21 client: a needs-confirmation pickup (no store check) — the prompt only on its day. */}
@@ -201,35 +256,13 @@ export function StoreTextLines({ p }: { p: any }) {
         ? (
           <div className="flex flex-wrap items-center gap-1.5 text-[11.5px]" data-testid="needs-confirmation-today">
             <span className="font-bold text-[#9a7415]">✋ Needs confirmation today</span>
-            <button disabled={conf.isPending} onClick={() => conf.mutate('confirm')}
-                    className="haptic text-[11.5px] font-extrabold px-2.5 py-1 rounded-[9px] bg-forest text-paper hover:brightness-110 disabled:opacity-50">
-              {conf.isPending && conf.variables === 'confirm' ? '…' : 'Confirm'}
-            </button>
-            <button disabled={conf.isPending}
-                    onClick={() => { void uiConfirm('Decline this pickup for today? It will be cancelled and drivers will not be notified.').then((ok) => { if (ok) conf.mutate('decline'); }); }}
-                    className="haptic text-[11.5px] font-extrabold px-2.5 py-1 rounded-[9px] border border-clay text-clay hover:bg-clay-soft disabled:opacity-50">
-              {conf.isPending && conf.variables === 'decline' ? '…' : 'Decline'}
-            </button>
+            {confBtns()}
           </div>
         )
-        : <div className="text-[11.5px] font-semibold text-muted" data-testid="confirm-on-the-day">Confirm on the day</div>)}
-      {driverTold && <div className="text-[11.5px] font-semibold text-muted" data-testid="driver-told">🚐 {driverTold}</div>}
+        : <div>{onTheDay}</div>)}
+      {driverToldEl}
       {cnShow && <ContactNoticeLine p={p} />}
-      {(st?.told || st?.cancel) && (
-        <div className="flex flex-wrap items-center gap-1.5 text-[11.5px]">
-          {st?.told && <span className="font-semibold text-muted">📲 {who} told {fmtNy(st.told.at)}</span>}
-          {st?.cancel && (
-            <span className="inline-flex items-center font-extrabold text-paper bg-clay rounded-full px-2 py-0.5"
-                  title={st.cancel.cancelled
-                    ? 'They texted CANCEL after being told a driver is coming. The pickup was cancelled automatically and the driver was texted — please call the driver to make sure he got it.'
-                    : st.cancel.cancelled === false
-                      ? 'They texted CANCEL, but the food was already picked up, so the pickup was NOT cancelled — please check with them.'
-                      : 'They texted CANCEL after being told a driver is coming.'}>
-              ✋ {st.cancel.kind === 'store' ? 'Store' : 'Donor'} replied CANCEL {fmtNy(st.cancel.at)}{st.cancel.cancelled ? ' · cancelled' : st.cancel.cancelled === false ? ' · NOT cancelled (picked up)' : ''}
-            </span>
-          )}
-        </div>
-      )}
+      {toldEl}
     </div>
   );
 }

@@ -9,6 +9,7 @@ import { createPortal } from 'react-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, getUser } from './api';
 import { useMySignature, SignatureEditor, EditSignatureLink, swapSignature } from './my-signature'; // Nov 3 client: My signature
+import { GroupMessagesList, useGroupMessageCheck } from './past-announcements'; // Nov 12 client: Personal / Group tabs
 
 type Conv = { cid: number; phone: string | null; who: string; last: string; at: string | null; unread: number; fromUs: boolean };
 type Msg = { id: number; text: string; at: string | null; out: boolean; status: string; by?: string | null }; // Nov 3 client: by = who sent it
@@ -210,6 +211,7 @@ function Thread({ phone, cid, who, onBack, backLabel, autoFocus, draft }: { phon
   };
   const retry = (pm: Pending) => { const again = { ...pm, state: 'sending' as const, error: undefined }; setPending((ps) => ps.map((x) => (x.tmp === pm.tmp ? again : x))); void sendOne(again); };
   const server = q.data?.data?.messages ?? [];
+  const isGroup = useGroupMessageCheck(server.some((m) => m.out)); // Nov 12 client: mark group messages in a person's texts
   const have = new Set(server.map((m) => m.id));
   const msgs = [...server, ...sent.filter((m) => !have.has(m.id))];
   // Nov 3 client: the FIRST text of the day to someone carries a sign-off so they know it's a real person
@@ -238,7 +240,7 @@ function Thread({ phone, cid, who, onBack, backLabel, autoFocus, draft }: { phon
       <div className="flex items-center gap-2 border-b border-line pb-2">
         <button type="button" onClick={onBack} className="text-[13px] font-bold text-forest">{backLabel ?? '← All texts'}</button>
         <div className="font-bold text-ink ml-2">{who}</div>
-        <div className="text-[12px] text-muted">{pretty(phone)}</div>
+        <div className="text-[12px] text-muted">{pretty(phone)} · office number (845) 363-5323</div>
         {/* Nov 3 client: make a pickup from this text (the form opens filled in; nothing is saved until you press Save). */}
         <button type="button" data-make-pickup
                 onClick={() => window.dispatchEvent(new CustomEvent('zlz:new-pickup-prefill', { detail: {
@@ -253,7 +255,7 @@ function Thread({ phone, cid, who, onBack, backLabel, autoFocus, draft }: { phon
           <div key={m.id} className={`flex flex-col ${m.out ? 'items-end' : 'items-start'}`}>
             <div className={`max-w-[75%] rounded-[14px] px-3 py-2 ${m.out ? 'bg-forest text-paper' : 'bg-cream text-ink border border-line'}`}>
               <div className="whitespace-pre-wrap text-[14px]">{m.text}</div>
-              <div className={`text-[10.5px] mt-0.5 ${m.out ? 'text-paper/70' : 'text-muted'}`}>{when(m.at)}{m.out && m.status ? ` · ${m.status.replace(/^message-/, '')}` : ''}</div>
+              <div className={`text-[10.5px] mt-0.5 ${m.out ? 'text-paper/70' : 'text-muted'}`}>{m.out && isGroup(m.text) ? <b data-group-tag>📣 Group message · </b> : null}{when(m.at)}{m.out && m.status ? ` · ${m.status.replace(/^message-/, '')}` : ''}</div>
             </div>
             {m.out && m.by && <div className="text-[10.5px] text-muted font-bold mt-0.5 pr-1" data-sent-by>{m.by}</div>}
           </div>
@@ -293,6 +295,13 @@ function Thread({ phone, cid, who, onBack, backLabel, autoFocus, draft }: { phon
       ) : (
         <div className="flex flex-wrap items-center gap-x-2 text-[11.5px] text-muted mt-1">
           {hasSig(text) && <span>First text today, so your signature is added at the end. Delete it to send without.</span>}
+          {text.length > 0 && (() => {
+            // Dec 17 client (Yakov): long texts get split by the carrier - show how many texts it will arrive as.
+            const chars = text.length;
+            const unicode = Array.from(text).some((c) => c.charCodeAt(0) > 127);
+            const parts = chars <= (unicode ? 70 : 160) ? 1 : Math.ceil(chars / (unicode ? 67 : 153));
+            return <span className={parts > 1 ? 'font-bold text-clay' : undefined}>{chars} characters{parts > 1 ? ` - arrives as about ${parts} texts` : ''}</span>;
+          })()}
           <EditSignatureLink onClick={() => setEditSig(true)} />
         </div>
       )}
@@ -305,16 +314,28 @@ export function OfficeTextsPanel() {
   const [open, setOpen] = useState<{ phone: string; cid: number | null; who: string } | null>(null);
   const [search, setSearch] = useState('');
   const [newTo, setNewTo] = useState('');
-  const q = useQuery({ queryKey: ['office-texts', search], refetchInterval: 60_000, enabled: !open, // Nov 3 client: speed (was 20 s)
+  // Nov 12 client: "a thing of all personal text and a thing of group messages" → two tabs
+  const [tab, setTab] = useState<'personal' | 'group'>('personal');
+  const q = useQuery({ queryKey: ['office-texts', search], refetchInterval: 60_000, enabled: !open && tab === 'personal', // Nov 3 client: speed (was 20 s)
     queryFn: () => api<{ data: Conv[] }>(`/api/pbx/sms/inbox${search ? `?search=${encodeURIComponent(search)}` : ''}`) });
-  const list = q.data?.data ?? [];
+  const all = q.data?.data ?? [];
+  // A conversation whose last text is a group message nobody answered belongs to Group, not Personal.
+  const isGroup = useGroupMessageCheck(!open && all.some((c) => c.fromUs));
+  const list = all.filter((c) => !(c.fromUs && isGroup(c.last)));
+  const groupOnly = all.length - list.length;
+  const tabBtn = (k: 'personal' | 'group', label: string) => (
+    <button type="button" onClick={() => setTab(k)} data-texts-tab={k}
+            className={`haptic rounded-full px-3.5 py-1.5 text-[13px] font-bold ${tab === k ? 'bg-forest text-paper' : 'border border-line bg-paper text-ink'}`}>{label}</button>
+  );
   return (
     <section className="rounded-[18px] border border-line bg-paper p-5">
       {open ? <Thread phone={open.phone} cid={open.cid} who={open.who} onBack={() => setOpen(null)} /> : (<>
         <div className="flex flex-wrap items-center gap-2 mb-3">
           <h3 className="font-display font-semibold text-[17px] text-ink mr-auto">💬 Texts — office number <span className="font-body font-normal text-[14px] text-muted">(845) 363-5323</span></h3>
-          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search" className="rounded-[10px] border border-line bg-paper px-3 py-1.5 text-[13px] w-[160px]" />
+          {tab === 'personal' && <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search" className="rounded-[10px] border border-line bg-paper px-3 py-1.5 text-[13px] w-[160px]" />}
         </div>
+        <div className="flex gap-2 mb-3">{tabBtn('personal', '💬 Personal texts')}{tabBtn('group', '📣 Group messages')}</div>
+        {tab === 'group' ? <GroupMessagesList /> : (<>
         <form onSubmit={(e) => { e.preventDefault(); const d = newTo.replace(/\D/g, '').slice(-10); if (d.length === 10) { setOpen({ phone: d, cid: null, who: pretty(d) }); setNewTo(''); } }}
               className="flex gap-2 mb-3">
           <input value={newTo} onChange={(e) => setNewTo(e.target.value)} inputMode="tel" placeholder="New text to a number…" className="flex-1 rounded-[10px] border border-line bg-paper px-3 py-2 text-[14px]" />
@@ -323,6 +344,7 @@ export function OfficeTextsPanel() {
         {q.isLoading && <div className="text-[13px] text-muted">Loading…</div>}
         {q.isError && <div className="text-[13px] text-clay font-bold">{(q.error as any)?.body?.error || "Couldn't load the texts."}</div>}
         {!q.isLoading && !q.isError && list.length === 0 && <div className="text-[13px] text-muted">No texts yet.</div>}
+        {groupOnly > 0 && <div className="text-[12px] text-muted mb-1">{groupOnly} {groupOnly === 1 ? 'person' : 'people'} only got a group message and didn’t reply: see 📣 Group messages.</div>}
         <div className="divide-y divide-line">
           {list.map((c) => (
             <button key={c.cid} type="button" onClick={() => c.phone && setOpen({ phone: c.phone, cid: c.cid, who: c.who })}
@@ -336,6 +358,7 @@ export function OfficeTextsPanel() {
             </button>
           ))}
         </div>
+        </>)}
       </>)}
     </section>
   );

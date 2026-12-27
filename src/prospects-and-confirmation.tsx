@@ -149,7 +149,7 @@ export function ProspectsPanel() {
                   {STATUS_LABELS[r.status]}
                 </span>
                 {r.convertedSupplierId && (
-                  <span className="text-[10.5px] font-extrabold uppercase tracking-[.04em] text-forest">✓ Supplier #{r.convertedSupplierId}</span>
+                  <span className="text-[10.5px] font-extrabold uppercase tracking-[.04em] text-forest">✓ Store #{r.convertedSupplierId}</span>
                 )}
               </div>
               <div className="mt-1 font-display font-semibold text-[15px] text-ink truncate">{r.name}</div>
@@ -236,11 +236,11 @@ function ProspectEditor({
     onSuccess: (r) => {
       setStatus('signed');
       onSaved(prospect!.id);
-      alert(`Converted to supplier #${r.data.supplier.id}. It now appears on the Suppliers tab.`);
+      alert(`Converted${r.data.supplier?.name ? ` "${r.data.supplier.name}"` : ''} to a store. It now appears on the Stores tab.`); // Dec 10 client (review #12): no internal ids
     },
     onError: (e: any) => {
       const msg = String(e?.message ?? e);
-      if (`${msg} ${e?.body?.error ?? ''}`.includes('already-converted')) alert('This prospect was already converted to a supplier.');
+      if (`${msg} ${e?.body?.error ?? ''}`.includes('already-converted')) alert('This prospect was already converted to a store.');
       else alert(`Convert failed: ${msg}`);
     },
   });
@@ -278,7 +278,7 @@ function ProspectEditor({
 
       {alreadyConverted && (
         <div className="rounded-[10px] bg-sage border border-sage-line px-3 py-2 text-[12.5px] text-forest">
-          ✓ Signed &amp; converted to supplier #{prospect!.convertedSupplierId}. Further edits are for record-keeping.
+          ✓ Signed &amp; converted to store #{prospect!.convertedSupplierId}. Further edits are for record-keeping.
         </div>
       )}
 

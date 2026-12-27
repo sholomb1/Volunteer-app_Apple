@@ -12,11 +12,14 @@ import { Avatar, SlotAvatars, SlotLabel, StatusTimeline, StickyCTA, cx } from '.
 import { fmtTimeEastern, nyToday } from '../time-format';
 import { displayPhone, msgWhen, shortAddress, whenAt } from '../display'; // Oct 23 client: same style everywhere
 import { DROPOFF, DROPOFF_MAPS_URL } from '../dropoff';
+import { DirectionsPrompt } from '../driver-extras'; // Nov 17 client: directions after Picked up
 import { uiConfirm, uiNotify } from '../ui-dialogs';
-import { driverError, fmtWhenLine, storeName, useBack, useTakePickup } from './driver-card';
+import { DRIVER_LISTS, driverError, fmtWhenLine, refreshLists, storeName, useBack, useTakePickup } from './driver-card';
+type OpenRow = OpenPickup & { opens_at?: string | null; not_open_yet?: boolean };
 import { StorePhotoCard } from '../store-photo'; // Oct 14 client
 import { readExtraContacts, telHref } from '../extra-contacts'; // Oct 12 client
 import { getViewMode } from '../view-switch'; // Oct 31 client: Driver view = what a driver sees
+import { DriverDoorButton } from '../driver-door'; // Dec 22 client: drivers open the front door from the app
 
 // Oct 9 client: plain message when the proof photo can't be sent (weak signal).
 const PHOTO_UPLOAD_ERR = "Couldn't upload the photo — weak signal? Tap to try again.";
@@ -87,21 +90,22 @@ export function PickupDetail() {
   // fgh103 (Aug 17): live-poll + focus-refetch on the detail screen too so
   // if a driver sits on the detail after another driver claims, they see the
   // "no longer available" state within seconds instead of a stale claim CTA.
-  const open   = useQuery({ queryKey: ['open'], queryFn: volunteer.open, enabled: mode === 'open', refetchInterval: 15_000, refetchOnWindowFocus: true, staleTime: 5_000 });
   const mine   = useQuery({ queryKey: ['mine'], queryFn: volunteer.mine, enabled: mode === 'mine', refetchOnWindowFocus: true, staleTime: 5_000 });
   const adminQ = useQuery({ queryKey: ['admin-pickup', id], queryFn: () => admin.pickup(Number(id)), enabled: mode === 'admin' });
   // Oct 14 client: a link to a pickup that isn't open to drivers yet (it opens 2 hours before
   // its time) shows the pickup with "Opens at 3:00 PM" instead of Take.
-  const inOpen = !!open.data?.data.some((p) => Number(p.pickup_instance_id) === Number(id));
+  // Dec 24 speed: ONE call (was the Open list, then this one too): ?upcoming=1 is the Open list plus
+  // the not-yet-open ones (marked not_open_yet). Every 30 s, paused while hidden. The Open list
+  // already on the phone shows the pickup at once while it loads.
   const upcoming = useQuery({
     queryKey: ['open-upcoming'],
-    queryFn: () => api<{ data: Array<OpenPickup & { opens_at?: string | null; not_open_yet?: boolean }> }>('/api/me/open-pickups?upcoming=1'),
-    enabled: mode === 'open' && !!open.data && !inOpen, refetchInterval: 60_000, staleTime: 30_000,
+    queryFn: () => api<{ data: OpenRow[] }>('/api/me/open-pickups?upcoming=1'),
+    enabled: mode === 'open', refetchInterval: 30_000, refetchOnWindowFocus: true, staleTime: 5_000,
+    placeholderData: () => qc.getQueryData(['open']) as { data: OpenRow[] } | undefined,
   });
   const pickup: any = useMemo(() => {
     const pid = Number(id);
-    if (mode === 'open') return open.data?.data.find((p) => Number(p.pickup_instance_id) === pid)
-      ?? upcoming.data?.data.find((p) => Number(p.pickup_instance_id) === pid && p.not_open_yet);
+    if (mode === 'open') return upcoming.data?.data.find((p) => Number(p.pickup_instance_id) === pid);
     if (mode === 'mine') return mine.data?.data.find((p) => Number(p.pickup_instance_id) === pid);
     if (mode === 'admin' && adminQ.data) {
       const a: any = adminQ.data;
@@ -115,22 +119,24 @@ export function PickupDetail() {
         caterer: a.caterer ?? null, // Nov 6 client
         supplier_address: a.supplier_address, supplier_phone: a.supplier_contact_phone,
         supplier_contact_name: a.supplier_contact_name, supplier_instructions: null,
+        has_store: a.supplier_id != null, office_posted: officePosted(a), // Dec 24 audit
         notes: a.notes, must_pickup_by: null, urgency_level: 'normal',
         slots_capacity: a.slots_capacity ?? 1, signups: [],
         assignment_id: 0, assignment_status: 'assigned',
       };
     }
     return null;
-  }, [mode, id, open.data, mine.data, adminQ.data, upcoming.data]);
+  }, [mode, id, mine.data, adminQ.data, upcoming.data]);
 
   // C4 Aug 13 — pick-up is the new intermediate transition. Advances status to
   // 'picked_up' (driver has the food but hasn't dropped off yet). complete is
   // now reserved for the final "Mark delivered" tap.
-  const pickUp = useMutation({ mutationFn: () => volunteer.pickUp(pickup?.assignment_id), onSuccess: () => qc.invalidateQueries() });
+  const [showDirections, setShowDirections] = useState(false); // Nov 17 client
+  const pickUp = useMutation({ mutationFn: () => volunteer.pickUp(pickup?.assignment_id), onSuccess: () => { setShowDirections(true); return refreshLists(qc, DRIVER_LISTS.step); } });
   // Oct 8: same "take" as the cards (claim for 1 driver, sign up for 2+).
   const { take, busy: taking } = useTakePickup(() => nav(`/pickup/mine/${id}`, { replace: true }));
-  const accept = useMutation({ mutationFn: () => volunteer.accept(pickup.assignment_id), onSuccess: () => qc.invalidateQueries() });
-  const start  = useMutation({ mutationFn: () => volunteer.start(pickup.assignment_id),  onSuccess: () => qc.invalidateQueries() });
+  const accept = useMutation({ mutationFn: () => volunteer.accept(pickup.assignment_id), onSuccess: () => refreshLists(qc, DRIVER_LISTS.step) });
+  const start  = useMutation({ mutationFn: () => volunteer.start(pickup.assignment_id),  onSuccess: () => refreshLists(qc, DRIVER_LISTS.step) });
   const [showQtyPrompt, setShowQtyPrompt] = useState(false);
   const [qtyText, setQtyText]           = useState<string>('');
   const [photoUrl, setPhotoUrl]         = useState<string | null>(null);
@@ -152,7 +158,7 @@ export function PickupDetail() {
       }
     },
     onSuccess:  (r) => {
-      qc.invalidateQueries();
+      void refreshLists(qc, DRIVER_LISTS.done);
       setShowQtyPrompt(false);
       uiNotify(r?.photoDropped ? 'Thank you! Delivery saved. (The photo could not be saved.)' : 'Thank you! Delivery saved.', 'ok');
       // Nov 3 Yakov: no "How far did you drive?" step — miles are automatic. Back to Home.
@@ -197,7 +203,7 @@ export function PickupDetail() {
       ? volunteer.decline(pickup.assignment_id)
       : volunteer.release(Number(pickup.pickup_instance_id)),
     onSuccess: (_r, kind) => {
-      qc.invalidateQueries();
+      void refreshLists(qc, DRIVER_LISTS.giveBack);
       uiNotify(kind === 'decline' ? 'OK, you said no. The office has been told.' : 'OK, you gave it back. The office has been told.', 'ok');
       nav('/', { replace: true });
     },
@@ -225,8 +231,8 @@ export function PickupDetail() {
     // spinner forever (adminQ resolves to null → old code kept spinning).
     const isAdminMode = mode === 'admin';
     const adminDone = isAdminMode && !adminQ.isLoading && adminQ.data === null;
-    const upcomingDone = mode !== 'open' || !open.data || inOpen || upcoming.isFetched || upcoming.isError; // Oct 14 client
-    const otherDone = !isAdminMode && !open.isLoading && !mine.isLoading && upcomingDone;
+    const upcomingDone = mode !== 'open' || upcoming.isFetched || upcoming.isError; // Oct 14 client
+    const otherDone = !isAdminMode && !mine.isLoading && upcomingDone;
     const shouldShowNotFound = adminDone || otherDone;
     return (
       <div className="min-h-screen">
@@ -257,6 +263,7 @@ export function PickupDetail() {
   const storePhone = String(pickup.supplier_phone || '').split(',')[0].trim();
   const storeTel = storePhone.replace(/[^\d+]/g, '');
   const storeNote = String(pickup.supplier_instructions || '').trim();
+  const hasStore = pickupHasStore(pickup); // Dec 24 audit: a home pickup has no store -> "Call donor"
   // Oct 12 client: the pickup's other contacts — a call button for each.
   const extraContacts = isDelivery ? [] : readExtraContacts(pickup.extra_contacts);
   // Nov 3 Yakov: the steps come from pickupSteps() — the Active pickups tab shows the same ones.
@@ -270,9 +277,8 @@ export function PickupDetail() {
         {/* C3 Aug 13 — reference so drivers can quote it on the phone.
             Oct 9 client: drivers go by the text code (below); the portal # stays small for them. */}
         {/* Oct 22 client: no pickup numbers for drivers (they use the text code); a tiny grey ref for the office. */}
-        {pickup.ref_number && isAdmin ? (
-          <span className="ml-auto text-[11px] text-muted">ref {pickup.ref_number}</span>
-        ) : <span className="ml-auto" />}
+        {/* Dec 24 audit: no internal ids on screen (search still finds them). */}
+        <span className="ml-auto" />
         <Avatar initials={((me?.firstName?.[0] ?? '') + (me?.lastName?.[0] ?? '')) || '·'} />
       </div>
 
@@ -286,6 +292,7 @@ export function PickupDetail() {
             {/* Oct 11 client: DONE works by text but is not advertised. */}
           </div>
         )}
+        {mode === 'mine' && <DriverDoorButton />/* Dec 22 client: only drivers the office turned on */}
         {/* Oct 14 client: no food text → no bare "Pickup" line. */}
         {(pickup as any).caterer && <p data-caterer className="text-ink text-[17px] font-bold mt-2">🍽 Caterer: {(pickup as any).caterer}</p>/* Nov 6 client */}
         {(pickup.food_description || pickup.is_one_time) && <p className="text-ink/80 text-[16px] mt-2">{pickup.food_description || 'One-time pickup'}</p>}
@@ -299,7 +306,7 @@ export function PickupDetail() {
         {!isAdmin && !isDelivery && storeTel && stage < 3 && (
           <a href={`tel:${storeTel}`}
              className="haptic mt-4 flex items-center justify-center gap-2 min-h-[52px] rounded-[14px] bg-sage border border-sage-line text-forest font-bold text-[17px]">
-            <Phone size={19} /> Call store
+            <Phone size={19} /> {hasStore ? 'Call store' : 'Call donor'}
           </a>
         )}
         {!isAdmin && stage < 3 && extraContacts.map((c, i) => (
@@ -340,7 +347,7 @@ export function PickupDetail() {
             : showSupplier ? 'Heading to pickup' : 'Heading to drop-off';
           const name  = dlvName
             ? (isPickedUpOrLater ? dlvName : DROPOFF.name)
-            : showSupplier ? (pickup.suppliers || 'Supplier') : DROPOFF.name;
+            : showSupplier ? (hasStore ? (pickup.suppliers || 'Store') : (pickup.suppliers || pickup.supplier_contact_name || supplierAddr.split(',')[0].trim() || 'Pickup')) /* Dec 26 owner: "dont do home do address" (was 'Home pickup') */ : DROPOFF.name;
           const addr  = dlvName
             ? (isPickedUpOrLater ? dlvAddr : (supplierAddr || DROPOFF.address))
             : showSupplier ? supplierAddr : DROPOFF.address;
@@ -411,7 +418,7 @@ export function PickupDetail() {
         {isAdmin ? (
           <AdminSlotsControl pickupId={Number(id)} initial={pickup.slots_capacity ?? 1}
                              filled={(pickup.signups ?? []).length}
-                             onChanged={() => qc.invalidateQueries()} />
+                             onChanged={() => refreshLists(qc, ['admin-pickup', 'open', 'open-upcoming'])} />
         ) : pickup.slots_capacity > 1 ? (
           <>
             <ChipLabel>Drivers going</ChipLabel>
@@ -470,12 +477,17 @@ export function PickupDetail() {
                       className="haptic w-full min-h-[48px] rounded-[14px] border border-clay/40 bg-paper text-clay font-bold text-[16px] disabled:opacity-50">
                 {giveBack.isPending ? 'Working…' : 'Decline'}
               </button>
-            ) : stage <= 2 ? (
-              <button onClick={() => void onGiveBack('release')} disabled={giveBack.isPending}
-                      className="haptic w-full min-h-[48px] rounded-[14px] border border-clay/40 bg-paper text-clay font-bold text-[16px] disabled:opacity-50">
-                {giveBack.isPending ? 'Working…' : "I can't make it"}
-              </button>
-            ) : null}
+            ) : null /* Nov 20 Yakov: no "I can't make it" button in the app */}
+            {/* Nov 22 client: instead, say where to go with anything: chat below, or call the dispatcher. */}
+            <div className="rounded-[14px] border border-line bg-paper px-4 py-3">
+              <div className="text-[14.5px] text-ink">
+                <b>Need anything?</b> Chat with the dispatcher below, or call anytime.
+              </div>
+              <a href="tel:+18453635323,103"
+                 className="haptic mt-2 flex w-full min-h-[48px] items-center justify-center gap-2 rounded-[12px] border-[1.5px] border-forest bg-paper text-forest font-bold text-[16px]">
+                📞 Call dispatcher · (845) 363-5323 ext. 103
+              </a>
+            </div>
           </div>
         )}
 
@@ -541,6 +553,14 @@ export function PickupDetail() {
         </>
       )}
 
+      {showDirections && pickup && (() => {
+        // Nov 17 client: after "I picked it up", one tap to directions: the center, or the family for a delivery.
+        const dlvName = pickup.delivery_to_name as string | null | undefined;
+        const dlvAddr = String(pickup.delivery_to_address ?? '').trim();
+        const name = dlvName && dlvAddr ? dlvName : DROPOFF.name;
+        const address = dlvName && dlvAddr ? dlvAddr : DROPOFF.address;
+        return <DirectionsPrompt name={name} address={address} onClose={() => setShowDirections(false)} />;
+      })()}
       {showQtyPrompt && (
         <div onClick={() => { if (!complete.isPending && !photoBusy) setShowQtyPrompt(false); }}
              className="fixed inset-0 z-[3000] bg-ink/50 grid place-items-center p-4">
@@ -557,7 +577,7 @@ export function PickupDetail() {
               <div className="text-[14px] font-bold text-muted">Photo <span className="font-normal">(optional)</span></div>
               <div className="mt-1.5 flex items-center gap-3">
                 {photoUrl
-                  ? <img src={photoUrl} alt="Proof" className="h-16 w-16 rounded-[10px] object-cover border border-line" />
+                  ? <img loading="lazy" src={photoUrl} alt="Proof" className="h-16 w-16 rounded-[10px] object-cover border border-line" />
                   : <div className="h-16 w-16 rounded-[10px] border border-dashed border-line-2 grid place-items-center text-[13px] font-bold text-muted text-center">{photoBusy ? '…' : 'No photo'}</div>}
                 <label className="haptic cursor-pointer rounded-[10px] border-[1.4px] border-line-2 bg-paper px-4 min-h-[44px] flex items-center text-[15px] font-bold text-forest">
                   {photoBusy ? 'Getting photo…' : photoUrl ? 'Take again' : 'Take photo'}
@@ -620,13 +640,24 @@ export function pickupSteps(pickup: any, isOpen = false) {
   const isDelivery = !!pickup?.delivery_to_name;
   const pickedAt = pickup?.picked_up_at ? fmtTimeEastern(pickup.picked_up_at) : '';
   const stages = [
-    { key: 'posted',    label: isDelivery ? 'Delivery set up' : 'Store posted it' },
+    // Dec 24 audit: no store -> "Posted" (or "Office posted it" when the office made it).
+    { key: 'posted',    label: isDelivery ? 'Delivery set up' : pickupHasStore(pickup) ? 'Store posted it' : pickup?.office_posted ? 'Office posted it' : 'Posted' },
     { key: 'claimed',   label: isOpen ? 'A driver takes it' : stage === 0 ? 'Say yes to this pickup' : 'You took it' },
     { key: 'en_route',  label: 'On the way' },
     { key: 'picked_up', label: 'Picked up', ts: pickedAt || undefined },
     { key: 'delivered', label: 'Delivered' },
   ];
   return { stages, current: isOpen || stage === 0 ? 1 : stage + 1 };
+}
+
+/** Dec 24 audit: true when a store is on this pickup (API has_store; older rows: a name means a store). */
+function pickupHasStore(p: any): boolean {
+  return p?.has_store != null ? !!p.has_store : !!p?.suppliers;
+}
+/** Office pickup page row: made by the office (not the store app, not a text). */
+function officePosted(a: any): boolean {
+  const sb = String(a?.submitted_by ?? '').trim();
+  return !a?.posted_via_supplier && !!sb && sb !== 'Store app' && !/^Text/i.test(sb);
 }
 
 function inferStage(p: any) {
@@ -650,7 +681,7 @@ function ChatPanel({ pickupId }: { pickupId: number }) {
   const { data, isLoading } = useQuery({
     queryKey: ['chat', pickupId],
     queryFn:  () => volunteer.messages(pickupId),
-    refetchInterval: 5000,
+    refetchInterval: 10_000, refetchOnWindowFocus: true, // Dec 24 speed: 10 s (was 5), paused while hidden
   });
   const send = useMutation({
     mutationFn: (body: string) => volunteer.sendMessage(pickupId, body),

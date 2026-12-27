@@ -8,6 +8,7 @@
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from './api';
+import { summaryPart } from './office-summary'; // Dec 24 speed
 import { callNumber } from './office-phone'; // Nov 6 client: call / text the writer
 import { openOfficeText } from './office-texts';
 
@@ -46,8 +47,8 @@ const readLine = (n: Note) => (n.reads.length ? `Read by ${n.reads.map((r) => `$
  *  writing); the "📝 Write handover note" link in the top strip bumps `writeSignal` to open the writing box. */
 export function HandoverNote({ compact = false, writeSignal = 0 }: { compact?: boolean; writeSignal?: number } = {}) {
   const qc = useQueryClient();
-  const q = useQuery({ queryKey: KEY, refetchInterval: 60_000, refetchIntervalInBackground: false,
-    queryFn: () => api<{ data: Data }>('/api/dispatch/handover') });
+  const q = useQuery({ queryKey: KEY, // Dec 24 speed: one office request; the office timer refreshes it (60 s, not while hidden)
+    queryFn: () => summaryPart<{ data: Data }>('handover') });
   const [writing, setWriting] = useState(false);
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);

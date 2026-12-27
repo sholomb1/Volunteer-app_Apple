@@ -63,7 +63,9 @@ const chip = (on: boolean) => cx('haptic rounded-full border px-3 py-1 text-[12.
   on ? 'border-forest bg-forest text-paper' : 'border-line bg-paper text-ink hover:border-forest');
 
 const REASONS: Array<[string, string]> = [
-  ['driver_no_show', 'Driver no-show'], ['store_no_food', 'Store had no food'], ['store_closed', 'Store closed'],
+  ['driver_no_show', 'Driver no-show'], ['store_no_food', 'Store had no food'],
+  ['food_not_ready', "Driver went, food wasn't ready"], // Nov 11 client: no food, but the driver's trip counts
+  ['store_closed', 'Store closed'],
   ['cancelled_late', 'Cancelled late'], ['other', 'Other'],
 ];
 const AMOUNTS: Array<[string, string]> = [['small', 'Small'], ['medium', 'Medium'], ['large', 'Large']];
@@ -71,7 +73,8 @@ const AMOUNTS: Array<[string, string]> = [['small', 'Small'], ['medium', 'Medium
 // ---------------------------------------------------------------------------
 // Live Board badge
 // ---------------------------------------------------------------------------
-export function NoDriverLateBadge({ date, time, need, open }: { date: string; time: string | null; need: number; open: boolean }) {
+// Nov 25 client: a 3-driver pickup with 1 driver on it said "No driver 3h late" -> "Needs 2 more · 3h late".
+export function NoDriverLateBadge({ date, time, need, open, has = 0 }: { date: string; time: string | null; need: number; open: boolean; has?: number }) {
   const s = useEscSettings();
   if (!open || !(need > 0)) return null;
   const late = minutesLate(date, time);
@@ -79,8 +82,8 @@ export function NoDriverLateBadge({ date, time, need, open }: { date: string; ti
   if (late == null || late < limit) return null;
   return (
     <span data-no-driver-late className="inline-flex items-center font-extrabold text-paper bg-red-600 rounded-full px-2 py-0.5"
-          title="Still no driver. Put it back in the queue, cancel it, or mark it missed (open the pickup).">
-      No driver {late1h(late)} late
+          title={has > 0 ? 'Still short of drivers. Text drivers again, or press "Only needs 1 driver".' : 'Still no driver. Put it back in the queue, cancel it, or mark it missed (open the pickup).'}>
+      {has > 0 ? `Needs ${need} more · ${late1h(late)} late` : `No driver ${late1h(late)} late`}
     </span>
   );
 }
@@ -122,8 +125,8 @@ function UsualDriversList({ pickupId, pickupRef, pickup, big, compact }: { picku
 // ---------------------------------------------------------------------------
 // Pickup page
 // ---------------------------------------------------------------------------
-export function NoDriverHelp({ pickupId, pickupRef, pickup, date, time, remaining, resolved, onTextAgain, onCancel }: {
-  pickupId: number; pickupRef?: string | null; date: string; time: string | null; remaining: number; resolved: boolean;
+export function NoDriverHelp({ pickupId, pickupRef, pickup, date, time, remaining, resolved, onTextAgain, onCancel, has = 0 }: {
+  pickupId: number; pickupRef?: string | null; date: string; time: string | null; remaining: number; resolved: boolean; has?: number;
   pickup?: PickupLabelInput | null; // Oct 22 client
   onTextAgain?: () => void; onCancel?: () => void;
 }) {
@@ -147,7 +150,7 @@ export function NoDriverHelp({ pickupId, pickupRef, pickup, date, time, remainin
     <section data-no-driver-help className={cx('rounded-[14px] border px-4 py-3 space-y-2', veryLate ? 'border-red-300 bg-red-50' : 'border-amber/60 bg-amber-soft/40')}>
       {veryLate && (
         <div className="space-y-2">
-          <div className="text-[14px] font-extrabold text-red-700">🚨 No driver {late1h(late)} late. Choose:</div>
+          <div className="text-[14px] font-extrabold text-red-700">🚨 {has > 0 ? `Needs ${remaining} more ${remaining === 1 ? 'driver' : 'drivers'}` : 'No driver'} {late1h(late)} late. Choose:</div>
           {writeOk && (
             <div className="flex flex-wrap gap-2">
               {onTextAgain && <button onClick={onTextAgain} className="haptic rounded-[9px] bg-forest px-3 py-1.5 text-[12.5px] font-bold text-paper">🔁 Put back in queue (text drivers again)</button>}
@@ -303,7 +306,7 @@ function CloseOutRow({ r, writeOk, onDone, onOpen }: { r: Row; writeOk: boolean;
         <div className="space-y-1.5">
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="text-[12.5px] font-bold">Why?</span>
-            {REASONS.filter(([k]) => k !== 'driver_no_show' || r.drivers.length > 0).map(([k, l]) => <button key={k} onClick={() => setReason(k)} className={chip(reason === k)}>{l}</button>)}
+            {REASONS.filter(([k]) => (k !== 'driver_no_show' && k !== 'food_not_ready') || r.drivers.length > 0).map(([k, l]) => <button key={k} onClick={() => setReason(k)} className={chip(reason === k)}>{l}</button>)}
           </div>
           {(reason === 'other' || reason) && (
             <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} placeholder={reason === 'other' ? 'What happened? (needed)' : 'Note (optional)'}

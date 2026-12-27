@@ -5,22 +5,30 @@
  *     (Web Audio, no sound file). Mute is remembered on this computer.
  *   • "Turn on phone alerts" → subscribes this browser/phone to web push.
  * Replaces the old "New SMS reply" toast (text replies now come in as alerts).
- * Feed: GET /api/office-alerts (polled every 25s while the portal is open).
+ * Feed: GET /api/office-alerts (Dec 24 speed: in the one office request, once a minute + at once on the live
+ * stream's 'office-alert' event; was polled every 25s).
  * Oct 11 client: alerts clear themselves — the feed marks alerts that no longer need the
  * office (a driver took it, the text was answered/read) as handled. They leave the list
  * ("N handled — show") and the unread count, and their pop-ups are closed on this device.
  * Oct 12 client: Dismiss (×) on each alert and "Dismiss all" — the office says it's handled,
  * for everyone in the office (server-side); shown under handled as "Dismissed by <first name>" with Undo.
+ * Dec 24 client: "Office alerts, yeah, we should start grouping them." In the bell list, alerts of the same kind
+ * about the same pickup (or the same person / phone / title when there's no pickup) on the same day are ONE row:
+ * newest message + "N alerts" + newest time; tap to see them all; × dismisses the whole group. The red count
+ * counts groups. Pop-ups (toasts / phone alerts) still pop for every new alert.
  */
+import { openTask } from './task-from-message'; // Dec 10 client
 import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Bell, BellOff, X } from 'lucide-react';
 import { api, getUser, isDispatcherLogin } from './api';
+import { summaryPart, setOfficeBackgroundPoll } from './office-summary'; // Dec 24 speed
 import { ensureWebPushSubscribed } from './web-push-client';
 import { cx } from './design';
 import { callNumber } from './office-phone'; // Oct 20 client: Call back through the dispatch phone
 import { EscalationAlertExtra } from './closeout'; // Oct 21 client: no-driver escalation pop-up extras
 import { openOfficeText } from './office-texts'; // Nov 3 client: office text alert → Reply
+import { openDoor } from './door'; // Nov 16 client: doorbell pop-up → Open door
 
 export type OfficeAlert = {
   id: number; kind: string; createdAt: string;
@@ -47,13 +55,46 @@ export async function closeHandledAlertNotifications(handledIds: Array<number | 
   } catch { return 0; }
 }
 
-const POLL_MS = 25_000;
 const uidKey = () => String(getUser()?.id ?? 'me');
 const lsGet = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
 const lsSet = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* private mode */ } };
 const SEEN_KEY = () => `zlz-office-alerts-seen-${uidKey()}`;
 const TOASTED_KEY = () => `zlz-office-alerts-toasted-${uidKey()}`;
 const MUTE_KEY = 'zlz-office-alerts-muted';
+
+// Dec 24 client: group the bell list.
+export type AlertGroup = { key: string; top: OfficeAlert; items: OfficeAlert[] };
+const nyDay = (iso: string) => new Date(iso).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+const phone10 = (p: string | null | undefined) => String(p ?? '').replace(/\D/g, '').slice(-10);
+/** Dec 24 client: "Needs a driver" (needs_driver) and "No driver yet" (store_no_driver) are the same problem (a pickup
+ *  with no driver) → one group for the same pickup on the same day; the row shows the newest, the count covers both. */
+const NO_DRIVER_KINDS = ['needs_driver', 'store_no_driver'];
+export const groupKind = (k: string) => (NO_DRIVER_KINDS.includes(k) ? 'needs_driver' : k);
+/** Same kind + same day + same pickup (else phone, else profile, else title). Open and handled stay apart. */
+export function alertGroupKey(a: OfficeAlert): string {
+  const who = a.pickupId ? `p${a.pickupId}`
+    : phone10(a.phone) ? `ph${phone10(a.phone)}`
+    : a.targetType && a.targetId ? `t${a.targetType}${a.targetId}`
+    : `ti${a.title}`;
+  return `${groupKind(a.kind)}|${nyDay(a.createdAt)}|${a.handled ? 'h' : 'o'}|${who}`;
+}
+
+/** Dec 24 client: a kiosk feedback alert opens that feedback (Feedback list → its details). */
+function openKioskFeedback(taskId: number | null | undefined) {
+  if (taskId) (window as any).__zlzOpenReportId = Number(taskId); // report-problem.tsx ProblemReportsList picks it up
+  window.dispatchEvent(new Event('zlz:problem-reports'));
+  if (taskId) window.dispatchEvent(new CustomEvent('zlz:open-problem-report', { detail: { id: Number(taskId) } }));
+}
+/** Rows come newest first; each group keeps that order (top = newest). */
+export function groupAlerts(rows: OfficeAlert[]): AlertGroup[] {
+  const by = new Map<string, AlertGroup>();
+  for (const r of rows) {
+    const k = alertGroupKey(r);
+    const g = by.get(k);
+    if (g) g.items.push(r); else by.set(k, { key: k, top: r, items: [r] });
+  }
+  return [...by.values()];
+}
 
 const fmtTime = (iso: string) => new Date(iso).toLocaleString('en-US', {
   timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit',
@@ -62,8 +103,8 @@ const kindIcon = (k: string) =>
   ['no_driver_soon', 'no_driver_now', 'no_driver_late', 'no_driver_leaving', 'closeout_reminder', 'account_delete_request', 'food_unhandled'].includes(k) ? '' : // Oct 30 client: title starts with 🥡 // Oct 28 client: leaves the drivers' list (title starts with ⏰) // Oct 25 client: delete request title starts with 🗑️ // Oct 21 client: the title starts with its own ⏰ / 🚨 / 🌙
   k === 'reply' ? '📩' : k === 'reply_waiting' ? '⏰' : k === 'gave_back' ? '↩️'
   : k === 'food_check' || k === 'food_check_info' ? '🥖' : k === 'store_cancel' ? '✋' : k === 'dropoff_no' ? '🏷️'
-  : k === 'bug_report' ? '🐞' : k === 'bug_fixed' ? '✅' : k === 'checkup' ? '🩺' : k === 'numbers' ? '📊' : k === 'speed' ? '🐢'
-  : k === 'office_text' ? '💬' : k === 'missed_call' || k === 'callback_due' ? '📵' : k === 'voicemail' ? '📼' : k === 'pbx' ? '☎️' : k === 'security' ? '🔑' : k === 'no_calls' ? '🚫' : k === 'store_cancels' ? '🏪' : k === 'not_signed_in' || k === 'next_not_signed_in' || k === 'no_next_dispatcher' ? '🕒' : '🚗'; // Nov 6 Yakov: + not_signed_in; Nov 6 client: + next_not_signed_in / no_next_dispatcher // Nov 5 client: + no_calls / store_cancels // Oct 20 client: office phone // Oct 13 client; Oct 14 client: problem report; Oct 16 client: your report was fixed
+  : k === 'bug_report' ? '🐞' : k === 'kiosk_feedback' ? '📝' : k === 'bug_fixed' ? '✅' : k === 'checkup' ? '🩺' : k === 'numbers' ? '📊' : k === 'speed' ? '🐢'
+  : k === 'door_ring' ? '🔔' : k === 'office_text' ? '💬' : k === 'missed_call' || k === 'callback_due' ? '📵' : k === 'voicemail' ? '📼' : k === 'pbx' ? '☎️' : k === 'security' ? '🔑' : k === 'no_calls' ? '🚫' : k === 'store_cancels' ? '🏪' : k === 'not_signed_in' || k === 'next_not_signed_in' || k === 'no_next_dispatcher' ? '🕒' : '🚗'; // Nov 6 Yakov: + not_signed_in; Nov 6 client: + next_not_signed_in / no_next_dispatcher // Nov 5 client: + no_calls / store_cancels // Oct 20 client: office phone // Oct 13 client; Oct 14 client: problem report; Oct 16 client: your report was fixed
 
 // ---- Sound: two short beeps, made with the Web Audio API ----
 let audioCtx: AudioContext | null = null;
@@ -162,19 +203,24 @@ export function OfficeAlertsBell({ onOpenPickup, onOpenMessages }: {
   const [muted, setMuted] = useState(() => lsGet(MUTE_KEY) === '1');
   const [seenId, setSeenId] = useState(() => Number(lsGet(SEEN_KEY()) ?? 0) || 0);
   const [toasts, setToasts] = useState<OfficeAlert[]>([]);
+  const doorQ = useQuery<{ data: { canOpen: boolean } }>({ queryKey: ['door'], queryFn: () => summaryPart('door'), staleTime: 5 * 60_000 }); // Nov 16 client; Dec 24 speed: with the other office parts
+  const doorOk = doorQ.data?.data?.canOpen === true;
   const [showHandled, setShowHandled] = useState(false); // Oct 11 client
+  const [expanded, setExpanded] = useState<string | null>(null); // Dec 24 client: the open group
   const toastedRef = useRef<number | null>(null);
   const mountedAt = useRef(Date.now());
   const boxRef = useRef<HTMLDivElement | null>(null);
 
+  // Dec 24 speed: asked for with the other office parts (one request), refreshed by the office timer once a minute
+  // (was every 25 s). A NEW alert comes on the live stream ('office-alert') and is fetched at once, so the pop-up and
+  // the sound are as quick as before (CoordinatorPortal → refreshOfficeNow).
   const q = useQuery<{ data: OfficeAlert[] }>({
     queryKey: ['office-alerts'],
-    queryFn: () => api('/api/office-alerts'),
-    refetchInterval: POLL_MS,
-    // Nov 3 client: speed — in another browser tab it keeps checking only to beep; with the sound off it waits
-    // (it checks the moment the portal is back in view, see below).
-    refetchIntervalInBackground: !muted,
+    queryFn: () => summaryPart('office-alerts'),
   });
+  // Nov 3 client: speed — in another browser tab it keeps checking only to beep; with the sound off it waits
+  // (it checks the moment the portal is back in view, see below).
+  useEffect(() => { setOfficeBackgroundPoll(['office-alerts'], !muted); return () => setOfficeBackgroundPoll(['office-alerts'], false); }, [muted]);
   const rows = q.data?.data ?? [];
   const qc = useQueryClient();
   // Oct 12 client: Dismiss / Dismiss all / Undo — saved on the server (for everyone in the office).
@@ -197,13 +243,15 @@ export function OfficeAlertsBell({ onOpenPickup, onOpenMessages }: {
     } catch { /* the refetch shows the real state */ }
     void q.refetch();
   };
-  const undoDismiss = async (id: number) => {
-    try { await api(`/api/office-alerts/${id}/undismiss`, { method: 'POST' }); } catch { /* refetch shows it */ }
+  const undoDismiss = async (ids: number[]) => { // Dec 24 client: a group → undo each
+    try { await Promise.all(ids.map((id) => api(`/api/office-alerts/${id}/undismiss`, { method: 'POST' }))); } catch { /* refetch shows it */ }
     void q.refetch();
   };
   // Oct 11 client: handled alerts (no longer needed) are hidden behind "N handled — show".
   const liveRows = rows.filter((r) => !r.handled);
   const handledRows = rows.filter((r) => r.handled);
+  const liveGroups = groupAlerts(liveRows); // Dec 24 client
+  const handledGroups = groupAlerts(handledRows);
 
   // Oct 11 client: handled → drop its toast and close its pop-up on this device
   // (on every feed refresh, and when the page comes back into view).
@@ -254,7 +302,7 @@ export function OfficeAlertsBell({ onOpenPickup, onOpenMessages }: {
     return () => document.removeEventListener('mousedown', h);
   }, [open]);
 
-  const unread = liveRows.filter((r) => r.id > seenId).length; // Oct 11 client: only still-needed ones
+  const unread = liveGroups.filter((g) => g.items.some((r) => r.id > seenId)).length; // Oct 11 client: only still-needed ones; Dec 24 client: groups, not raw alerts
   const markAllSeen = () => {
     const top = rows[0]?.id ?? seenId;
     if (top > seenId) { setSeenId(top); lsSet(SEEN_KEY(), String(top)); }
@@ -265,6 +313,7 @@ export function OfficeAlertsBell({ onOpenPickup, onOpenMessages }: {
     if (a.kind === 'numbers') window.dispatchEvent(new Event('zlz:open-numbers')); // Oct 21 client: Reports → Numbers
     else if (a.kind === 'checkup' || a.kind === 'speed') window.dispatchEvent(new Event('zlz:open-checkup')); // Oct 16 client: Reports → Check-up
     else if (a.kind === 'bug_report') window.dispatchEvent(new Event('zlz:problem-reports'));
+    else if (a.kind === 'kiosk_feedback') openKioskFeedback(a.targetId); // Dec 24 client: opens that feedback
     else if (a.kind === 'closeout_reminder') window.dispatchEvent(new Event('zlz:open-closeout')); // Oct 21 client: Pickups → Close out
     else if (a.kind === 'food_unhandled') window.dispatchEvent(new Event('zlz:open-food-handle')); // Oct 30 client: Food to handle
     else if (a.kind === 'bug_fixed') { /* Oct 16 client: just a notice — nothing to open */ }
@@ -277,6 +326,7 @@ export function OfficeAlertsBell({ onOpenPickup, onOpenMessages }: {
       const ev = a.targetType === 'volunteer' ? 'zlz:open-volunteer' : a.targetType === 'supplier' ? 'zlz:open-store' : 'zlz:open-pickup';
       window.dispatchEvent(new CustomEvent(ev, { detail: { id: Number(a.targetId), tab: 'overview' }, cancelable: true }));
     }
+    else if (a.kind === 'task' && a.targetId) openTask(Number(a.targetId)); // Dec 10 client: Move to To-Do
     else if (a.pickupId) onOpenPickup(Number(a.pickupId));
     else onOpenMessages(a.phone);
     setToasts((t) => t.filter((x) => x.id !== a.id));
@@ -298,10 +348,10 @@ export function OfficeAlertsBell({ onOpenPickup, onOpenMessages }: {
       </button>
 
       {open && (
-        <div className="absolute right-0 top-full mt-2 z-[2500] w-[min(360px,calc(100vw-24px))] rounded-[14px] border border-line bg-paper shadow-lift">
+        <div className="absolute right-0 top-full mt-2 z-[2500] w-[min(360px,calc(100vw-24px))] max-sm:fixed max-sm:top-auto max-sm:left-3 max-sm:right-3 max-sm:w-auto rounded-[14px] border border-line bg-paper shadow-lift">{/* Dec 24: on a phone the bell sits on the left — keep the list on screen */}
           <div className="flex items-center gap-2 px-3 py-2.5 border-b border-line">
             <div className="font-bold text-[14px] flex-1">Alerts <span className="text-muted font-semibold text-[12px]">· last 24 hours</span></div>
-            {liveRows.length >= 2 && ( // Oct 12 client
+            {liveGroups.length >= 2 && ( // Oct 12 client
               <button onClick={() => void dismiss(liveRows.map((r) => r.id), true)}
                       className="haptic text-[12px] font-bold text-muted px-2 py-1 rounded-[8px] hover:bg-cream">
                 Dismiss all
@@ -315,9 +365,17 @@ export function OfficeAlertsBell({ onOpenPickup, onOpenMessages }: {
             {liveRows.length === 0 && (
               <div className="px-3 py-4 text-[13px] text-muted">{handledRows.length ? 'Nothing needs you right now.' : 'No alerts.'}</div>
             )}
-            {(showHandled ? rows : liveRows).map((a) => (
-              <div key={a.id} data-alert-id={a.id} className="flex items-stretch border-b border-line/60">
-                <button onClick={() => go(a)}
+            {(showHandled ? [...liveGroups, ...handledGroups] : liveGroups).map((g) => { // Dec 24 client: one row per group
+              const a = g.top;
+              const n = g.items.length;
+              const isOpen = n > 1 && expanded === g.key;
+              const openIds = g.items.filter((x) => !x.handled).map((x) => x.id);
+              const dismissedIds = g.items.filter((x) => x.dismissed).map((x) => x.id);
+              return (
+              <div key={g.key} data-alert-group={n} className="border-b border-line/60">
+              <div data-alert-id={a.id} className="flex items-stretch">
+                <button onClick={() => (n > 1 ? setExpanded(isOpen ? null : g.key) : go(a))}
+                        aria-expanded={n > 1 ? isOpen : undefined}
                         className={cx('flex-1 min-w-0 text-left flex gap-2 pl-3 pr-1 py-2.5 hover:bg-cream/60', a.handled && 'opacity-55')}>
                   <span className="text-[16px] leading-5">{kindIcon(a.kind)}</span>
                   <span className="flex-1 min-w-0">
@@ -328,9 +386,14 @@ export function OfficeAlertsBell({ onOpenPickup, onOpenMessages }: {
                     <span className="block text-[12.5px] text-muted truncate">
                       {a.handled ? (a.dismissed ? `Dismissed${a.dismissedBy ? ` by ${a.dismissedBy}` : ''} · ` : 'Handled · ') : ''}{a.body}
                     </span>
+                    {n > 1 && (
+                      <span className="mt-1 inline-flex items-center gap-1 text-[11px] font-extrabold text-sky">
+                        {n} alerts {isOpen ? '▴ hide' : '▾ show all'}
+                      </span>
+                    )}
                   </span>
                 </button>
-                {/* Oct 20 client: office phone — Call back / Listen */}
+                {/* Oct 20 client: office phone — Call back / Listen (Dec 24: on the newest of a group) */}
                 {(a.kind === 'missed_call' || a.kind === 'callback_due' || a.kind === 'voicemail' || a.kind === 'not_signed_in' || a.kind === 'next_not_signed_in') && a.phone && !a.handled && ( // Nov 6 Yakov: + not_signed_in
                   <button onClick={() => callNumber(a.phone)} title="Call back" aria-label="Call back"
                           className="haptic shrink-0 px-2 text-[15px] hover:bg-cream/60">📞</button>
@@ -343,21 +406,45 @@ export function OfficeAlertsBell({ onOpenPickup, onOpenMessages }: {
                   <a href={a.recordingUrl} target="_blank" rel="noreferrer" title="Listen" aria-label="Listen to the voicemail"
                      className="haptic shrink-0 grid place-items-center px-2 text-[14px] hover:bg-cream/60">▶</a>
                 )}
-                {/* Oct 12 client: Dismiss (open alerts) / Undo (dismissed ones) */}
+                {/* Oct 12 client: Dismiss (open alerts) / Undo (dismissed ones). Dec 24 client: the whole group */}
                 {!a.handled && (
-                  <button onClick={() => void dismiss([a.id])} title="Dismiss" aria-label="Dismiss"
+                  <button onClick={() => void dismiss(openIds.length ? openIds : [a.id], n > 1)}
+                          title={n > 1 ? `Dismiss all ${n}` : 'Dismiss'} aria-label={n > 1 ? `Dismiss all ${n}` : 'Dismiss'}
                           className="haptic shrink-0 px-2.5 text-muted hover:text-ink hover:bg-cream/60"><X size={15} /></button>
                 )}
-                {a.handled && a.dismissed && (
-                  <button onClick={() => void undoDismiss(a.id)}
+                {a.handled && dismissedIds.length > 0 && (
+                  <button onClick={() => void undoDismiss(dismissedIds)}
                           className="haptic shrink-0 px-3 text-[12px] font-bold text-sky hover:bg-cream/60">Undo</button>
                 )}
               </div>
-            ))}
+              {isOpen && (
+                <div className="bg-cream/40 border-t border-line/40 pb-1">
+                  {g.items.map((x) => (
+                    <div key={x.id} data-alert-id={x.id} className="flex items-stretch">
+                      <button onClick={() => go(x)}
+                              className={cx('flex-1 min-w-0 text-left pl-9 pr-2 py-1.5 hover:bg-cream/70', x.handled && 'opacity-55')}>
+                        <span className="flex items-baseline gap-2">
+                          <span className="flex-1 min-w-0 text-[12px] text-ink truncate">
+                            {x.title !== a.title ? <b className="font-bold">{x.title} · </b> : null}{x.body}
+                          </span>
+                          <span className="text-[11px] text-muted whitespace-nowrap">{fmtTime(x.createdAt)}</span>
+                        </span>
+                      </button>
+                      {x.recordingUrl && !isDispatcherLogin() && (
+                        <a href={x.recordingUrl} target="_blank" rel="noreferrer" title="Listen" aria-label="Listen to the voicemail"
+                           className="haptic shrink-0 grid place-items-center px-2 text-[13px] hover:bg-cream/70">▶</a>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+              </div>
+              );
+            })}
             {handledRows.length > 0 && (
               <button onClick={() => setShowHandled((v) => !v)}
                       className="haptic w-full text-left px-3 py-2 text-[12px] font-bold text-muted hover:bg-cream/60">
-                {showHandled ? 'Hide handled' : `${handledRows.length} handled — show`}
+                {showHandled ? 'Hide handled' : `${handledGroups.length} handled — show`}
               </button>
             )}
           </div>
@@ -377,9 +464,9 @@ export function OfficeAlertsBell({ onOpenPickup, onOpenMessages }: {
                   <div className="text-[13px] text-ink mt-1 whitespace-pre-wrap break-words">{a.body}</div>
                   <EscalationAlertExtra kind={a.kind} pickupId={a.pickupId} />{/* Oct 21 client */}
                   <div className="flex gap-2 mt-3">
-                    {a.kind !== 'bug_fixed' && a.kind !== 'pbx' && a.kind !== 'security' && a.kind !== 'next_not_signed_in' && <button onClick={() => go(a)}
+                    {a.kind !== 'bug_fixed' && a.kind !== 'pbx' && a.kind !== 'security' && a.kind !== 'next_not_signed_in' && a.kind !== 'door_ring' && <button onClick={() => go(a)}
                             className="haptic text-[12px] font-bold bg-sky text-paper px-3 py-1.5 rounded-[8px]">
-                      {a.kind === 'office_text' ? '💬 Reply' : a.kind === 'numbers' ? 'Open numbers →' : a.kind === 'closeout_reminder' ? 'Open close-out →' : a.kind === 'food_unhandled' ? 'Open Food to handle →' : a.kind === 'checkup' || a.kind === 'speed' ? 'Open check-up →' : a.kind === 'bug_report' ? 'Open problem reports →' : a.kind === 'not_signed_in' || a.kind === 'no_next_dispatcher' ? 'Open schedule →' : a.pickupId ? 'Open pickup →' : (a.kind === 'missed_call' || a.kind === 'callback_due' || a.kind === 'voicemail' || a.kind === 'account_delete_request') && a.targetId ? 'Open profile →' : 'Open driver messages →'}{/* Oct 14 client */}
+                      {a.kind === 'office_text' ? '💬 Reply' : a.kind === 'numbers' ? 'Open numbers →' : a.kind === 'closeout_reminder' ? 'Open close-out →' : a.kind === 'food_unhandled' ? 'Open Food to handle →' : a.kind === 'checkup' || a.kind === 'speed' ? 'Open check-up →' : a.kind === 'bug_report' ? 'Open problem reports →' : a.kind === 'kiosk_feedback' ? 'Open feedback →' : a.kind === 'not_signed_in' || a.kind === 'no_next_dispatcher' ? 'Open schedule →' : a.pickupId ? 'Open pickup →' : (a.kind === 'missed_call' || a.kind === 'callback_due' || a.kind === 'voicemail' || a.kind === 'account_delete_request') && a.targetId ? 'Open profile →' : 'Open driver messages →'}{/* Oct 14 client */}
                     </button>}
                     {(a.kind === 'missed_call' || a.kind === 'callback_due' || a.kind === 'voicemail' || a.kind === 'not_signed_in' || a.kind === 'next_not_signed_in') && a.phone && ( // Oct 20 client: office phone; Nov 6 Yakov: + not_signed_in (📞 Call)
                       <button onClick={() => { callNumber(a.phone); setToasts((t) => t.filter((x) => x.id !== a.id)); }}
@@ -387,6 +474,10 @@ export function OfficeAlertsBell({ onOpenPickup, onOpenMessages }: {
                     )}
                     {a.recordingUrl && !isDispatcherLogin() && ( // Nov 4 Yakov: not in the Dispatcher view
                       <a href={a.recordingUrl} target="_blank" rel="noreferrer" className="haptic text-[12px] font-bold border border-line text-ink px-3 py-1.5 rounded-[8px]">▶ Listen</a>
+                    )}
+                    {a.kind === 'door_ring' && doorOk && ( // Nov 16 client: the doorbell rang -> open the door
+                      <button onClick={() => { void openDoor(); setToasts((t) => t.filter((x) => x.id !== a.id)); }}
+                              className="haptic text-[12px] font-bold bg-forest text-paper px-3 py-1.5 rounded-[8px]">🚪 Open door</button>
                     )}
                     <button onClick={() => setToasts((t) => t.filter((x) => x.id !== a.id))}
                             className="haptic text-[12px] font-bold text-muted px-3 py-1.5 rounded-[8px] hover:bg-cream/60">

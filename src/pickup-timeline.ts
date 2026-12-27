@@ -143,6 +143,12 @@ export function shortTimeline(rows: HistoryRow[], pickupDate?: string | null): T
       continue;
     }
     if (k === 'driver_cancel' || k === 'released') {
+      // Nov 10 client (Tzvi A., 3 Regina 6 PM): finishing a pickup also closes the driver's sign-up, which showed
+      // as "gave it back" right under "Marked done". A release within 2 minutes of the pickup being done is part
+      // of the finish, not a give-back.
+      const t0 = Date.parse(String(r.at));
+      if (k === 'released' && ev.some((x) => (x.r.kind === 'completed' || x.r.kind === 'kiosk' || (x.r.kind === 'closeout' && /done/.test(x.text)))
+            && Math.abs(Date.parse(String(x.r.at)) - t0) < 120_000)) continue;
       const name = driverOf(r);
       const same = grab(e, (x) => (x.r.kind === 'driver_cancel' || x.r.kind === 'released') && x.vid === e.vid);
       const again = grab(e, (x) => (x.r.kind === 'resend' && !/^office/.test(clean(x.r.who))) || x.r.kind === 'texted').length > 0;
@@ -243,6 +249,7 @@ export function shortTimeline(rows: HistoryRow[], pickupDate?: string | null): T
       continue;
     }
     if (k === 'store_cancel') { push(e, e.text, 'bad', r.detail); continue; }
+    if (k === 'door') { push(e, `🚪 ${driverOf(r)} opened the front door`, 'plain'); continue; } // Dec 21 #1b
     // Anything new: plain words, no unit numbers.
     push(e, stripUnit(e.text), 'plain', r.detail);
   }

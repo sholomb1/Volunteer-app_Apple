@@ -289,6 +289,10 @@ export function WeeklyTemplateEditor({ onClose }: { onClose: () => void }) {
   const q = useQuery({ queryKey: ['shift-template'], queryFn: shiftTools.template, staleTime: 0 });
   const [rows, setRows] = useState<Row[] | null>(null);
   const [editKey, setEditKey] = useState<string | null>(null);
+  // Dec 3 Yakov Taub: "even without pressing Done, it is getting saved." The week as it was when the box opened; the X puts it back.
+  const [snap, setSnap] = useState<Row[] | null>(null);
+  const openEdit = (key: string) => { setSnap(rows); setEditKey(key); };
+  const cancelEdit = () => { setRows(snap); setEditKey(null); };
   const [asking, setAsking] = useState(false);
   const [fromDate, setFromDate] = useState<string>(() => nyToday());
   const data = q.data?.data;
@@ -303,6 +307,7 @@ export function WeeklyTemplateEditor({ onClose }: { onClose: () => void }) {
   const update = (key: string, patch: Partial<Row>) => setRows(list.map((r) => (r.key === key ? { ...r, ...patch } : r)));
   const addSlot = (dow: number) => {
     const key = `new:${dow}:${Date.now()}`;
+    setSnap(rows);
     setRows([...list, { key, slotId: null, onTemplate: true, startDow: dow, startTime: '09:30', endTime: '13:30', volunteerIds: [], seriesIds: [], orig: null, remove: false }]);
     setEditKey(key);
   };
@@ -369,7 +374,7 @@ export function WeeklyTemplateEditor({ onClose }: { onClose: () => void }) {
                 {byDay(d).map((r) => {
                   const ch = isChanged(r);
                   return (
-                    <button key={r.key} data-row={r.key} onClick={() => setEditKey(r.key)}
+                    <button key={r.key} data-row={r.key} onClick={() => openEdit(r.key)}
                             className={cx('haptic block w-full text-left rounded-[9px] border border-l-4 px-2 py-1.5 hover:bg-cream/60',
                                           r.volunteerIds.length ? 'border-line border-l-forest' : 'border-line border-l-clay',
                                           ch && 'ring-2 ring-amber/60')}>
@@ -401,7 +406,7 @@ export function WeeklyTemplateEditor({ onClose }: { onClose: () => void }) {
         <SlotDialog row={editing} people={people} dispatchers={data.dispatchers}
                     onChange={(patch) => update(editing.key, patch)}
                     onRemove={() => { if (!editing.orig) setRows(list.filter((r) => r.key !== editing.key)); else update(editing.key, { remove: true }); setEditKey(null); }}
-                    onClose={() => setEditKey(null)} />
+                    onClose={() => setEditKey(null)} onCancel={cancelEdit} />
       )}
 
       {asking && (
@@ -440,9 +445,9 @@ export function ApplyFromDateDialog({ count, fromDate, setFromDate, saving, onBa
   );
 }
 
-function SlotDialog({ row, people, dispatchers, onChange, onRemove, onClose }: {
+function SlotDialog({ row, people, dispatchers, onChange, onRemove, onClose, onCancel }: {
   row: Row; people: Map<number, { name: string; unit: number | null; ok: boolean }>; dispatchers: TplDispatcher[];
-  onChange: (patch: Partial<Row>) => void; onRemove: () => void; onClose: () => void;
+  onChange: (patch: Partial<Row>) => void; onRemove: () => void; onClose: () => void; onCancel: () => void;
 }) {
   const free = dispatchers.filter((d) => !row.volunteerIds.includes(Number(d.id)));
   const timeCls = 'w-full border border-line rounded-[8px] px-2 py-2 bg-paper text-[14px] tabular-nums';
@@ -451,7 +456,7 @@ function SlotDialog({ row, people, dispatchers, onChange, onRemove, onClose }: {
       <div role="dialog" aria-label="Edit shift" className="bg-paper rounded-t-[18px] md:rounded-[16px] border border-line shadow-lift w-full md:max-w-sm p-4 space-y-3">
         <div className="flex items-center justify-between">
           <div className="font-display font-semibold text-[17px]">{DAYS[row.startDow]} shift</div>
-          <button onClick={onClose} aria-label="Close" className="haptic grid h-8 w-8 place-items-center rounded-full hover:bg-cream"><X size={17} /></button>
+          <button onClick={onCancel} aria-label="Close" className="haptic grid h-8 w-8 place-items-center rounded-full hover:bg-cream"><X size={17} /></button>
         </div>
         <div className="grid grid-cols-2 gap-2">
           <label><span className="block text-[11px] font-extrabold uppercase tracking-[.05em] text-muted mb-1">Starts</span>

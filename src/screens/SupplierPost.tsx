@@ -304,7 +304,7 @@ function SupplierCreate({ user }: { user: AuthUser }) {
             <div className="mt-3">
               {photo ? (
                 <div className="flex items-center gap-3">
-                  <img src={photo} alt="Your photo" className="h-16 w-16 rounded-[10px] object-cover border border-line" />
+                  <img loading="lazy" src={photo} alt="Your photo" className="h-16 w-16 rounded-[10px] object-cover border border-line" />
                   <button type="button" onClick={() => setPhoto(null)} className="haptic min-h-[44px] text-[14px] font-bold text-clay underline underline-offset-2">Remove photo</button>
                 </div>
               ) : (

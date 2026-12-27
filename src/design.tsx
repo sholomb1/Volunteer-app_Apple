@@ -8,7 +8,8 @@ import { uiConfirm } from './ui-dialogs';
 import type { ButtonHTMLAttributes, ReactNode } from 'react';
 import { forwardRef, useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Loader2, Check, Circle, Mail, LogOut, Menu, X, Home, Calendar, Map as MapIcon, MessageSquare, User, Settings as SettingsIcon } from 'lucide-react';
+import { Loader2, Check, Circle, Mail, LogOut, Menu, X, Home, Calendar, Map as MapIcon, MessageSquare, User, Settings as SettingsIcon, Megaphone, Users } from 'lucide-react';
+import { FeedbackSheet, useAnnouncementsUnread } from './driver-extras'; // Dec 24 Yakov: Announcements, Member directory, Feedback in the side menu
 import { Link, useNavigate } from 'react-router-dom';
 import { getUser, setAuth } from './api';
 import { STATUS } from './display'; // Oct 23 client: one status map
@@ -259,6 +260,11 @@ export function HamburgerMenu() {
     { to: '/profile', label: 'Edit Store Info', icon: User },
   ];
   const links = isSupplier ? SUPPLIER_LINKS : VOLUNTEER_LINKS;
+  // Dec 24 Yakov: the driver's Announcements / Member directory / Feedback live here now (Home stays clean).
+  const driverMenu = !isStaff && !isSupplier;
+  const annUnread = useAnnouncementsUnread(driverMenu);
+  const [fb, setFb] = useState(false);
+  const rowCls = 'w-full flex items-center gap-3 px-3 min-h-[48px] rounded-[10px] text-[16px] font-bold text-ink hover:bg-cream haptic';
 
   return (
     <>
@@ -266,8 +272,11 @@ export function HamburgerMenu() {
               // Oct 9 client: 44px tap target for older drivers.
               className="haptic grid h-[44px] w-[44px] place-items-center rounded-full border border-line bg-paper hover:bg-cream" /* Oct 14 client: real 44px */
               aria-label="Menu">
-        <Menu size={20} />
+        <span className="relative"><Menu size={20} />
+          {annUnread > 0 && <span aria-label="New announcement" className="absolute -top-1.5 -right-2 h-[10px] w-[10px] rounded-full bg-clay border-2 border-paper" />}
+        </span>
       </button>
+      {fb && <FeedbackSheet onClose={() => setFb(false)} />}
 
       <AnimatePresence>
         {open && (
@@ -323,6 +332,17 @@ export function HamburgerMenu() {
                     {l.label}
                   </Link>
                 ))}
+                {driverMenu && (
+                  <>
+                    <button data-announcements-btn onClick={async () => { if (!(await confirmLeaveIfUnsaved())) return; setOpen(false); nav('/announcements'); }} className={rowCls}>
+                      <Megaphone size={20} className="text-forest" /> Announcements
+                      {annUnread > 0 && <span className="ml-auto min-w-[22px] h-[22px] px-1 grid place-items-center rounded-full bg-clay text-paper text-[11.5px] font-extrabold">{annUnread > 9 ? '9+' : annUnread}</span>}
+                    </button>
+                    <button data-directory-btn onClick={async () => { if (!(await confirmLeaveIfUnsaved())) return; setOpen(false); nav('/directory'); }} className={rowCls}>
+                      <Users size={20} className="text-forest" /> Member directory
+                    </button>
+                  </>
+                )}
                 {inDriverView && (
                   <button onClick={() => { setOpen(false); setViewMode(Number((me as any).id), 'office'); nav('/'); }}
                           className="w-full flex items-center gap-3 px-3 min-h-[48px] rounded-[10px] text-[16px] font-bold text-ink hover:bg-cream haptic">
@@ -338,10 +358,16 @@ export function HamburgerMenu() {
 
                 <div className="border-t border-line my-2" />
 
+                {driverMenu ? (
+                  <button data-feedback-btn onClick={() => { setOpen(false); setFb(true); }} className={rowCls}>
+                    <Mail size={20} className="text-muted" /> Send feedback
+                  </button>
+                ) : (
                 <a href="mailto:office@zehlzeh.org?subject=Feedback"
                    className="flex items-center gap-3 px-3 min-h-[48px] rounded-[10px] text-[16px] font-bold text-ink hover:bg-cream haptic">
                   <Mail size={20} className="text-muted" /> Send feedback
                 </a>
+                )}
               </nav>
 
               {/* Sign out */}

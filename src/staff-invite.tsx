@@ -20,7 +20,7 @@ export const ACCESS_SECTIONS: { key: string; label: string; hint: string }[] = [
   { key: 'live',       label: 'Live Board',      hint: 'Open pickups right now' },
   { key: 'pickups',    label: 'Pickups',         hint: 'All pickups, calendar, steady' },
   { key: 'volunteers', label: 'Volunteers',      hint: 'Driver records' },
-  { key: 'suppliers',  label: 'Suppliers',       hint: 'Store / donor records' },
+  { key: 'suppliers',  label: 'Stores',          hint: 'Store / donor records' },
   { key: 'map',        label: 'Map View',        hint: 'Map of pickups & coverage' },
   { key: 'tasks',      label: 'Task Management', hint: 'Tasks, recruiting, prospects' },
   { key: 'reports',    label: 'Reports',         hint: 'All reports' },
@@ -28,7 +28,7 @@ export const ACCESS_SECTIONS: { key: string; label: string; hint: string }[] = [
   { key: 'admin',      label: 'Admin',           hint: 'Dispatchers, settings, holiday & SMS controls' },
 ];
 const PRESETS: { key: string; label: string; sections: string[] | null }[] = [
-  { key: 'dispatcher',     label: 'Dispatcher — Live Board, Pickups, Volunteers, Suppliers', sections: ['live', 'pickups', 'volunteers', 'suppliers'] },
+  { key: 'dispatcher',     label: 'Dispatcher — Live Board, Pickups, Volunteers, Stores', sections: ['live', 'pickups', 'volunteers', 'suppliers'] },
   { key: 'dispatcher-msg', label: 'Dispatcher + Messaging', sections: ['live', 'pickups', 'volunteers', 'suppliers', 'messaging'] },
   { key: 'office',         label: 'Office staff — everything except Admin', sections: ACCESS_SECTIONS.filter((s) => s.key !== 'admin').map((s) => s.key) },
   { key: 'full',           label: 'Full access — everything', sections: ACCESS_SECTIONS.map((s) => s.key) },

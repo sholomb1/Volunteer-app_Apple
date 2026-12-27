@@ -16,6 +16,7 @@ import { PickupsFeed } from './screens/PickupsFeed';
 import { PickupDetail } from './screens/PickupDetail';
 import { Chat } from './screens/Chat';
 import { Activity } from './screens/Activity';
+import { AnnouncementsPage, DirectoryPage } from './driver-extras'; // Nov 17 client
 import { DriverSettings } from './screens/DriverSettings'; // Oct 14 client
 import { kioskMode, isKioskPath, useKioskModeEscapeGuard } from './kiosk/kiosk-mode';
 import { BottomNav } from './nav';
@@ -104,6 +105,13 @@ function UpdateGate({ children }: { children: React.ReactNode }) {
   // already prompt iOS users to update, so skip the gate on iOS entirely.
   const isIOS = cap?.getPlatform?.() === 'ios';
   const isAndroidNative = isNative && !isIOS;
+  // Dec 2 client: "Latest version still says update available" — on the iPhone the banner and pop-up only show
+  // when the App Store really has a newer version than this app (the website being newer is not enough).
+  const verGt = (a: string, b: string) => {
+    const x = a.split('.').map(Number), y = b.split('.').map(Number);
+    for (let i = 0; i < Math.max(x.length, y.length); i++) { const d = (x[i] || 0) - (y[i] || 0); if (d) return d > 0; }
+    return false;
+  };
   const q = useQuery({
     queryKey: ['app-version'],
     queryFn: appVersion.get,
@@ -127,7 +135,10 @@ function UpdateGate({ children }: { children: React.ReactNode }) {
     staleTime: 30 * 60_000,
     retry: 0,
   });
-  const remoteDue = isNative && remote.isSuccess && storeUpdateDue(installed, remote.data?.versionCode ?? null);
+  const storeV = q.data?.data.ios?.storeVersion ?? null;
+  const iosStoreNewer = isIOS && !!storeV && !!__IOS_VERSION_NAME__ && verGt(storeV, __IOS_VERSION_NAME__);
+  const remoteDue = isNative && remote.isSuccess && storeUpdateDue(installed, remote.data?.versionCode ?? null)
+    && (!isIOS || iosStoreNewer);
 
   // Oct 14 client: "New version available" pop-up, checked on app start and each
   // time the app comes back to the front (not in the middle of using it).
@@ -146,7 +157,7 @@ function UpdateGate({ children }: { children: React.ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isNative]);
   const remoteCode = remote.isSuccess ? (remote.data?.versionCode ?? null) : null;
-  const popup = isNative ? decideUpdatePopup({
+  const popup = isNative && (!isIOS || iosStoreNewer) ? decideUpdatePopup({
     installed,
     isAndroid: isAndroidNative,
     remoteCode,
@@ -392,6 +403,8 @@ function AuthedApp() {
           <Route path="/chat"             element={<Chat />} />
           <Route path="/you"              element={<Activity user={user} />} />
           <Route path="/profile"          element={<VolunteerProfile />} />
+          <Route path="/announcements"    element={<AnnouncementsPage />} />{/* Nov 17 client */}
+          <Route path="/directory"        element={<DirectoryPage />} />{/* Nov 18 client + Yakov */}
           <Route path="/settings"         element={<DriverSettings />} />{/* Oct 14 client */}
           {/* Oct 31 client: Food to handle is office-only for now — not in the driver app. */}
           <Route path="/application"      element={<MyApplication />} />{/* Oct 14 client */}

@@ -9,6 +9,7 @@ import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Phone } from 'lucide-react';
 import { api } from './api';
+import { summaryPart } from './office-summary'; // Dec 24 speed
 import { fmtDay, fmtTime, fmtTimeEastern, nyToday } from './time-format';
 import { telHref, stripUnit } from './display'; // Oct 23 client: same style everywhere
 import { Name } from './display-ui';
@@ -233,8 +234,7 @@ type OnCallNow = { volunteerId: string; name: string; unitNumber: number | null;
 function useOnCallNow() {
   return useQuery({
     queryKey: ['on-call-now'],
-    queryFn: () => api<{ data: OnCallNow[] }>('/api/on-call/now'),
-    refetchInterval: 60_000,
+    queryFn: () => summaryPart<{ data: OnCallNow[] }>('on-call-now'), // Dec 24 speed: one office request; the office timer refreshes it (60 s)
   });
 }
 

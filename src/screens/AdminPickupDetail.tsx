@@ -17,20 +17,20 @@ import { ContactNoticeLine } from '../food-check'; // Oct 14 client
 import { StorePhotoCard } from '../store-photo'; // Oct 14 client
 import { uiConfirm, uiNotify } from '../ui-dialogs';
 import { cancelledByText } from '../cancelled-by'; // Oct 14 client: who cancelled
-import { Suspense, useEffect, useMemo, useState } from 'react';
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { PickupFoodResult } from '../food-handle'; // Oct 30 client
 import { StockAddedLine } from '../stock-link'; // Oct 30 client: ordering portal adds credited to this pickup
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Pencil, UserPlus, Trash2 } from 'lucide-react';
-import { adminCRUD, api, upcomingSms } from '../api';
+import { adminCRUD, api, canOfficeOnly, getUser, upcomingSms } from '../api';
 import { sendPickupNowConfirmed } from '../pickup-send-now';
 import { smsReasonText, textedText } from '../sms-reason';
 import { repostedLabel, nyToday } from '../time-format';
 import { lazyNamed } from '../lazy-load';
 const QuickPickupModal = lazyNamed(() => import('../portal-sections'), 'QuickPickupModal'); // Nov 3 client: speed — the edit form loads when opened
 import { DriverAvatar, usePhotoMap } from '../driver-photo'; // Oct 30 client: driver photo on the driver line
-import { DriverPickerModal } from './CoordinatorPortal';
+import { DriverPickerModal, TakeDriverOffModal, DriverCancelModal } from './CoordinatorPortal'; // Dec 24 client: one "Take driver off"
 import { SuggestedDriversCard } from '../profiles';
 import { TextedDriversLink, PickupTextLines, markSending, clearSending, afterSendAnswer, useSendingSince } from '../text-recipients'; // Oct 11 client: who got the pickup text; Oct 12: next text + times sent
 import { submittedByLabel } from '../submitted-by'; // Oct 12 client
@@ -179,6 +179,39 @@ export function AdminPickupDetail({ pickupIdOverride, onClose }: { pickupIdOverr
       qc.invalidateQueries({ queryKey: ['admin-pickup-detail', pickupId] });
     },
   });
+  const closedRef = useRef(false); const _closedNow = () => closedRef.current; // set below, once the pickup is loaded
+  const rowRef = useRef<any>(null);
+  // Nov 22 client: after Remove on a Done / past pickup, "still need a driver?" Yes → a new pickup, filled in like this one.
+  const [again, setAgain] = useState<any | null>(null);
+  const [takeOff, setTakeOff] = useState<any | null>(null); // Dec 24 client: the driver row "Take driver off" was tapped on
+  const [cantMake, setCantMake] = useState<number | null>(null); // Dec 24 client: "Driver can't make it" → the driver-cancel box
+  // Nov 13 client (Yakov: "how do i remove a driver?"): Remove next to the driver on this page.
+  // Same as the X in the driver list: the driver gets a text, the pickup is texted again if it now needs one.
+  const removeDrv = useMutation({
+    // Nov 20 Yakov (Golden Taste): on a Done pickup, take off a driver who never came — quietly (no texts, nothing re-sent).
+    // Nov 22 client: after Remove the office says if we still need another driver.
+    //   open pickup:  Yes → texted again as new (as before) · No → nothing texted, and it needs one driver less (2 → 1).
+    //   Done / past:  Yes → a new pickup for today, filled in like this one (1 driver), goes out as new · No → nothing.
+    mutationFn: async ({ vid, more }: { vid: number; more: boolean }) => {
+      const closed = _closedNow();
+      const q = closed ? '?tell=0&textNow=0' : more ? '' : '?textNow=0';
+      const r = await api<any>(`/api/pickup-instances/${pickupId}/volunteers/${vid}${q}`, { method: 'DELETE' });
+      const cap = Number(rowRef.current?.slots_capacity ?? 1) || 1;
+      if (!closed && !more && cap > 1) {
+        await api(`/api/pickup-instances/${pickupId}`, { method: 'PATCH', body: JSON.stringify({ slotsCapacity: cap - 1 }) }).catch(() => {});
+      }
+      return r;
+    },
+    onSuccess: (r: any, v) => {
+      const closed = _closedNow();
+      if (closed && v.more && rowRef.current) setAgain({ ...rowRef.current, slots_capacity: 1 });
+      const n = closed ? null : r?.data?.driverRemoved?.notice; uiNotify(n || 'Driver removed.', Number(r?.data?.driverRemoved?.resend?.sent ?? 0) > 0 ? 'ok' : 'info');
+      qc.invalidateQueries({ queryKey: ['admin-pickups'] });
+      qc.invalidateQueries({ queryKey: ['admin-pickup-detail', pickupId] });
+      qc.invalidateQueries({ queryKey: ['admin-pickup-single', pickupId] });
+    },
+    onError: (e: any) => uiNotify(`Couldn't remove the driver: ${e?.body?.error ?? e?.message ?? 'try again'}`, 'err'),
+  });
   // upsms (Aug 20): per-pickup Send Now — same endpoint as the Live Board card.
   const sendingNow = useSendingSince(pickupId); // Oct 25 client
   const sendNowMut = useMutation({
@@ -208,7 +241,7 @@ export function AdminPickupDetail({ pickupIdOverride, onClose }: { pickupIdOverr
     if (!row) return;
     if (driversOnOf(row) >= 1) { setCancelWarn(true); return; } // Oct 23 client
     const label = pickupLabel(row as any); // Oct 22 client: never the pickup number
-    void uiConfirm(`Cancel this pickup (${label})?\n\nThis marks it cancelled and removes it from the live board. Cannot be undone.`).then((ok) => { if (ok) {
+    void uiConfirm(`Cancel this pickup (${label})?\n\nThis marks it cancelled and removes it from the live board. You can Un-cancel later.`).then((ok) => { if (ok) {
       del.mutate();
     } });
   }
@@ -274,6 +307,8 @@ export function AdminPickupDetail({ pickupIdOverride, onClose }: { pickupIdOverr
   // Oct 28 client (Yakov): a closed pickup (completed / done no kiosk / missed / expired) gets
   // "Set driver" / "Change driver" instead (who did it; credit moves; no texts).
   const _closedForDriver = ['completed', 'delivered', 'missed'].includes(_statusLower);
+  closedRef.current = _closedForDriver || String(row.scheduled_date ?? '').slice(0, 10) < new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date());
+  rowRef.current = row;
   const showAssignBtn    = !_resolved && !_closedForDriver && !_isFullyCovered;
   // Same remaining-slot rule as the cards and every SMS (server outcome.ts).
   const _remaining       = _resolved ? 0 : Math.max(0, Number((row as any).slots_remaining ?? (_slotsNeeded - _slotsFilled)));
@@ -300,9 +335,10 @@ export function AdminPickupDetail({ pickupIdOverride, onClose }: { pickupIdOverr
             <h1 className="font-display font-bold text-[24px] leading-tight text-ink sm:truncate">
               <Name>{title}</Name>
               {/* Oct 22 client: a tiny grey ref for support only (people go by the name). */}
-              {(row as any).ref_number && <span className="ml-2 align-middle text-muted font-normal text-[11px]">ref {(row as any).ref_number}</span>}
-              {(row as any).reply_code != null && (
+              {(row as any).reply_code != null ? (
                 <span className="ml-2 align-middle inline-flex items-center rounded-full bg-sky-soft px-2.5 py-0.5 text-[12px] font-bold text-sky-deep">Text code {(row as any).reply_code}<Tip text="The number drivers see in their text. They reply with it to take the pickup." /></span>
+              ) : (row as any).ref_code != null && (
+                <span className="ml-2 align-middle inline-flex items-center rounded-full border border-line bg-paper px-2.5 py-0.5 text-[12px] font-bold text-ink/80">Code {(row as any).ref_code}<Tip text="This pickup's code (from its text). If someone calls about it, they may say this number." /></span>
               )}
               {/* Oct 11 client: who got the pickup text */}<TextedDriversLink pickupId={Number(row.id)} eager className="ml-2 align-middle text-[13px]" />
             </h1>
@@ -371,7 +407,7 @@ export function AdminPickupDetail({ pickupIdOverride, onClose }: { pickupIdOverr
             <PickupTextButton pickupId={Number((row as any).id ?? pickupId)} />{/* Nov 3 client: text a whole pickup (driver / store / both) */}
             {_closedForDriver && (
               <button onClick={() => setAssigning(true)} data-testid="closed-driver-btn"
-                      title="Record who did this pickup. He gets the credit. No texts are sent."
+                      title="Record who did this pickup. They get the credit. No texts are sent."
                       className="haptic inline-flex items-center gap-1.5 text-[12.5px] font-bold text-paper bg-forest px-3 py-2 rounded-[8px] shadow-ctag">
                 <UserPlus size={14} /> {signups.length > 0 ? 'Change driver' : 'Set driver'}
               </button>
@@ -405,7 +441,7 @@ export function AdminPickupDetail({ pickupIdOverride, onClose }: { pickupIdOverr
                     className="haptic inline-flex items-center gap-1.5 text-[12.5px] font-bold text-ink bg-paper border border-line px-3 py-2 rounded-[8px] hover:bg-cream">
               <Pencil size={14} /> Edit
             </button>
-            {_statusLower !== 'cancelled' && ( /* Oct 14 review: no 'Cancel pickup' next to 'Un-cancel' */
+            {_statusLower !== 'cancelled' && canOfficeOnly(getUser()?.role) && ( /* Oct 14 review: no 'Cancel pickup' next to 'Un-cancel'. Dec 22: office only (server refuses dispatchers) */
             <button onClick={onCancelClick} disabled={del.isPending}
                     className="haptic inline-flex items-center gap-1.5 text-[12.5px] font-bold text-clay bg-paper border border-clay/40 px-3 py-2 rounded-[8px] hover:bg-clay/10 disabled:opacity-50">
               <Trash2 size={14} /> {del.isPending ? 'Cancelling…' : 'Cancel pickup'}
@@ -435,11 +471,11 @@ export function AdminPickupDetail({ pickupIdOverride, onClose }: { pickupIdOverr
           {(row as any).outcome === 'taken' && <SettleTakenBanner pickupId={pickupId} />}
           {/* Oct 21 client: no driver close to / past its time → call the usual drivers; 1h late → choose. */}
           <NoDriverHelp pickupId={pickupId} pickupRef={(row as any).ref_number ?? null} pickup={row as any} date={row.scheduled_date} time={row.scheduled_time}
-                        remaining={_remaining} resolved={_resolved || _statusLower === 'missed'}
+                        remaining={_remaining} has={_slotsFilled} resolved={_resolved || _statusLower === 'missed'}
                         onTextAgain={(row as any).posted_via_supplier ? undefined : () => void uiConfirm('Text drivers about this pickup again now?').then((ok) => { if (ok) sendNowMut.mutate(false); })}
-                        onCancel={onCancelClick} />
+                        onCancel={canOfficeOnly(getUser()?.role) ? onCancelClick : undefined} />
           {/* 1. Donor / supplier + contact */}
-          <Card title="Donor / Supplier">
+          <Card title="Donor / Store">
             <Row label="Name" value={supplierName || contactName ? <Name>{supplierName || contactName}</Name> : <em className="text-muted">(none)</em>} />
             {/* Oct 14 client: who filled out the form — clearly, in the donor box. */}
             <Row label="Form submitted by" value={(row as any).posted_via_supplier ? '📱 The store (app)'
@@ -488,25 +524,49 @@ export function AdminPickupDetail({ pickupIdOverride, onClose }: { pickupIdOverr
           </Card>
 
           {/* 4. Drivers */}
-          <Card title={`Drivers (${Math.min(signups.length, _slotsNeeded)} of ${_slotsNeeded} needed)`}>
+          <Card title={`Drivers (${Math.min(signups.length, _slotsNeeded)} of ${_slotsNeeded} needed)${
+            // Nov 17 client: "when there's two drivers and one's at a kiosk, it's unclear"
+            signups.length > 1 && signups.some((s: any) => s.kiosk) ? ` · ${signups.filter((s: any) => s.kiosk).length} of ${signups.length} checked in at the kiosk` : ''}`}>
             {signups.length === 0 ? (
               <div className="text-[13px] text-muted italic">No driver assigned.{showAssignBtn && <> Tap <b>Assign Driver</b> above.</>}{_closedForDriver && <> Tap <b>Set driver</b> above to record who did it.</>}</div>
             ) : (
               <div className="space-y-1.5">
                 {[...signups].sort((a: any, b: any) => (a.role === 'backup' ? 1 : 0) - (b.role === 'backup' ? 1 : 0)).map((s, i) => (
-                  <div key={s.volunteer_id} className="flex items-center justify-between gap-2 py-1 border-b border-line/50 last:border-b-0">
-                    <div className="flex items-center gap-1.5 min-w-0">
+                  <div key={s.volunteer_id} className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 py-1 border-b border-line/50 last:border-b-0">{/* Dec 24: wraps on a phone so the full name shows */}
+                    <div className="flex items-center gap-1.5 min-w-0 flex-1 basis-[10rem]">
                       {photoMap?.[String(s.volunteer_id)] && <DriverAvatar url={photoMap[String(s.volunteer_id)]} first={s.first_name} last={s.last_name} size={26} />}
                       <span className="font-bold text-[13.5px] text-ink truncate"><Name first={s.first_name} last={s.last_name} /></span>
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">
                       <span className="text-[11px] font-extrabold uppercase tracking-[.05em] text-muted">{i >= _slotsNeeded || s.role === 'backup' ? 'Backup' : 'Driver'}</span>
                       <span className="text-[11px] font-bold text-forest">
-                        {({ assigned: 'On the schedule', accepted: 'Driver confirmed', completed: STATUS.done.word, no_show: 'No-show' } as Record<string, string>)[String(s.assignment_status)] ?? String(s.assignment_status ?? '')}
+                        {(s as any).kiosk ? '✓ Checked in at the kiosk' : signups.some((x: any) => x.kiosk) && ['assigned', 'accepted'].includes(String(s.assignment_status)) ? (_closedForDriver ? "Didn't check in" : 'Not at the kiosk yet') : ({ assigned: 'On the schedule', accepted: 'Driver confirmed', completed: STATUS.done.word, no_show: 'No-show' } as Record<string, string>)[String(s.assignment_status)] ?? String(s.assignment_status ?? '')}
                       </span>
+                      {((!_resolved && !_closedForDriver) || (_closedForDriver && !(s as any).kiosk && ['assigned', 'accepted'].includes(String(s.assignment_status)))) && String(row.status).toLowerCase() !== 'cancelled' && (
+                        <button type="button" data-remove-driver disabled={removeDrv.isPending}
+                                onClick={() => setTakeOff(s)}
+                                className="haptic ml-1 rounded-[8px] border border-clay/40 px-2 py-0.5 text-[11.5px] font-bold text-clay hover:bg-clay/10 disabled:opacity-50">
+                          {removeDrv.isPending && removeDrv.variables?.vid === Number(s.volunteer_id) ? 'Removing…' : 'Take driver off'}
+                        </button>
+                      )}
+                      {takeOff && Number(takeOff.volunteer_id) === Number(s.volunteer_id) && (
+                        <TakeDriverOffModal name={`${s.first_name ?? ''} ${s.last_name ?? ''}`.trim()} closed={closedRef.current}
+                          onClose={() => setTakeOff(null)}
+                          onCantMake={closedRef.current ? undefined : () => { setTakeOff(null); setCantMake(Number(s.volunteer_id)); }}
+                          onOffice={async () => { // the old "Remove" (same calls as before)
+                                  setTakeOff(null);
+                                  const closed = closedRef.current;
+                                  const more = await uiConfirm(closed
+                                    ? `Do we still need another driver?\n\nYes: a new pickup opens for today, filled in like this one, for 1 driver. Check the time, save, and it goes out to drivers as a new pickup.`
+                                    : `Do we still need another driver?\n\nYes: the pickup goes out to drivers again as new.\nNo: nothing is texted${_slotsNeeded > 1 ? `, and it needs ${_slotsNeeded - 1} driver${_slotsNeeded - 1 === 1 ? '' : 's'} instead of ${_slotsNeeded}` : ' (if the pickup is not needed at all, use Cancel pickup)'}.`,
+                                    { okLabel: 'Yes, we need a driver', cancelLabel: 'No' });
+                                  removeDrv.mutate({ vid: Number(s.volunteer_id), more });
+                                }} />
+                      )}
                     </div>
                   </div>
                 ))}
+                {cantMake != null && <DriverCancelModal p={{ ...(row as any), signups } as any} presetVid={cantMake} onClose={() => setCantMake(null)} />}
                 {/* Oct 16 client (idea 8): 📞 call a driver in one tap — logged in their call log. */}
                 {String(row.status).toLowerCase() !== 'cancelled' && (
                   <div className="pt-1.5">
@@ -548,6 +608,16 @@ export function AdminPickupDetail({ pickupIdOverride, onClose }: { pickupIdOverr
             qc.invalidateQueries({ queryKey: ['admin-pickups'] });
             qc.invalidateQueries({ queryKey: ['admin-pickup-single', pickupId] });
           }}
+        />
+        </Suspense>
+      )}
+      {again && (
+        <Suspense fallback={<div className="text-[13px] text-muted">Loading…</div>}>
+        <QuickPickupModal
+          duplicateFrom={again}
+          title={`Still need a driver: new pickup${again.donor_name ? ` · ${again.donor_name}` : ''}`}
+          onClose={() => setAgain(null)}
+          onDone={() => { setAgain(null); qc.invalidateQueries({ queryKey: ['admin-pickups'] }); qc.invalidateQueries({ queryKey: ['admin-pickups-range'] }); }}
         />
         </Suspense>
       )}
@@ -824,9 +894,24 @@ function OfferWindow({ pickupId }: { pickupId: number }) {
       for (const k of ['offer-window', 'admin-pickup-single', 'admin-pickups', 'admin-pickups-range']) qc.invalidateQueries({ queryKey: [k] });
     },
   });
+  // Dec 2 client: "Add custom time option" — pick the exact day and time drivers can take it until.
+  const [picking, setPicking] = useState(false);
+  const [pick, setPick] = useState('');
+  const [pickErr, setPickErr] = useState<string | null>(null);
   const d = q.data?.data;
   if (!d?.open || !d.offeredUntil) return null;
   const until = new Date(d.offeredUntil);
+  const localInput = (x: Date) => { const z = new Date(x.getTime() - x.getTimezoneOffset() * 60_000); return z.toISOString().slice(0, 16); };
+  const savePick = () => {
+    setPickErr(null);
+    const t = new Date(pick);
+    if (!pick || isNaN(t.getTime())) { setPickErr('Pick a day and time.'); return; }
+    if (t.getTime() <= Date.now()) { setPickErr('Pick a time later than now.'); return; }
+    const add = Math.round((t.getTime() - until.getTime()) / 60_000);
+    if (add === 0) { setPicking(false); return; }
+    if (Math.abs(add) > 7 * 24 * 60) { setPickErr('That is more than a week from the current end. Pick a time within a week of it.'); return; }
+    m.mutate(add, { onSuccess: () => setPicking(false) });
+  };
   const mins = Math.max(0, Math.round((until.getTime() - Date.now()) / 60_000));
   // Oct 12 client: plain English for people less comfortable with English —
   // "8 more days" instead of "192 hrs 21 min more".
@@ -848,7 +933,19 @@ function OfferWindow({ pickupId }: { pickupId: number }) {
           <button className={btn} disabled={m.isPending} onClick={() => m.mutate(60)}>1 hour more</button>
           <button className={btn} disabled={m.isPending} onClick={() => m.mutate(180)}>3 hours more</button>
           <button className={btn} disabled={m.isPending} onClick={() => m.mutate(360)}>6 hours more</button>
+          <button className={btn} disabled={m.isPending} onClick={() => { setPick(localInput(until)); setPickErr(null); setPicking((v) => !v); }}>Pick a time…</button>
         </div>
+        {picking && (
+          <div className="mt-2 flex flex-wrap items-center justify-end gap-1.5">
+            <span className="text-[12px] text-muted">Drivers can take it until</span>
+            <input type="datetime-local" value={pick} onChange={(e) => setPick(e.target.value)} min={localInput(new Date())}
+                   aria-label="Drivers can take it until"
+                   className="rounded-[8px] border border-line bg-paper px-2 py-1 text-[13px] text-ink" />
+            <button className={btn + ' !bg-forest !text-paper !border-forest'} disabled={m.isPending} onClick={savePick}>{m.isPending ? 'Saving…' : 'Save'}</button>
+            <button className={btn} disabled={m.isPending} onClick={() => setPicking(false)}>Cancel</button>
+          </div>
+        )}
+        {pickErr && <div className="mt-1 text-[12px] text-clay">{pickErr}</div>}
         {m.isError && <div className="mt-1 text-[12px] text-clay">{(m.error as Error).message}</div>}
       </div>
     } />
@@ -915,6 +1012,13 @@ function CancelledBanner({ pickupId, row }: { pickupId: number; row: any }) {
     },
     onError: (e: any) => setMsg(`⚠️ ${e?.message || 'Could not un-cancel'}`),
   });
+  // Nov 22 Yakov: "keep this as a credit for the driver even if it was canceled?" — per driver on it.
+  const credit = useMutation({
+    mutationFn: ({ vid, on }: { vid: number; on: boolean }) => api(`/api/pickup-instances/${pickupId}/cancel-credit`, { method: 'POST', body: JSON.stringify({ volunteerId: vid, on }) }),
+    onSuccess: () => { for (const k of ['admin-pickup-single', 'admin-pickup-detail', 'pickup-history', 'vol-history']) qc.invalidateQueries({ queryKey: [k] }); },
+    onError: (e: any) => setMsg(`⚠️ ${e?.message || 'Could not save'}`),
+  });
+  const onIt = ((row?.signups ?? []) as any[]).filter((s) => ['assigned', 'accepted', 'completed'].includes(String(s.assignment_status)));
   const when = row?.cancelled_at ? whenAt(row.cancelled_at) : null;
   const why = String(row?.cancellation_reason ?? '').replace(/^dismissed:\s*/i, '').trim();
   const by = cancelledByText(row?.cancelled_by); // Oct 14 client
@@ -935,6 +1039,33 @@ function CancelledBanner({ pickupId, row }: { pickupId: number; row: any }) {
       </div>
       {!msg && !asking && (
         <button onClick={() => setAsking(true)} className="haptic rounded-[10px] bg-forest px-3.5 py-2 text-[13px] font-bold text-paper">Un-cancel</button>
+      )}
+      {!msg && !asking && onIt.length > 0 && (
+        <div className="basis-full flex flex-col gap-1.5 border-t border-clay/30 pt-2" data-testid="cancel-credit">
+          {onIt.map((d) => {
+            const done = String(d.assignment_status) === 'completed';
+            return (
+              <div key={d.volunteer_id} className="flex flex-wrap items-center gap-2 text-[12.5px] text-ink">
+                {done ? (
+                  <>
+                    <span className="font-bold text-forest">✓ Counts for <Name first={d.first_name} last={d.last_name} /> (was on the way)</span>
+                    <button disabled={credit.isPending} onClick={() => credit.mutate({ vid: Number(d.volunteer_id), on: false })}
+                            className="haptic px-2 text-[12px] font-bold text-muted underline disabled:opacity-50">Undo</button>
+                  </>
+                ) : (
+                  <>
+                    <span className="text-muted">Was <Name first={d.first_name} last={d.last_name} /> already on the way?</span>
+                    <button disabled={credit.isPending} onClick={() => credit.mutate({ vid: Number(d.volunteer_id), on: true })}
+                            className="haptic rounded-[10px] border border-forest/50 bg-paper px-3 py-1.5 text-[12.5px] font-bold text-forest disabled:opacity-50">
+                      Count it for <Name first={d.first_name} last={d.last_name} />
+                    </button>
+                  </>
+                )}
+              </div>
+            );
+          })}
+          <div className="text-[11px] text-muted">Counts as a done pickup for the driver (History and rewards). The pickup stays cancelled and nobody is texted.</div>
+        </div>
       )}
       {!msg && asking && (
         <div className="flex flex-wrap gap-2">

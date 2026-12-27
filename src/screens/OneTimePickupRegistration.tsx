@@ -198,16 +198,18 @@ export function OneTimePickupRegistration() {
             <input id="ot-caterer" value={caterer} onChange={(e) => setCaterer(e.target.value)} maxLength={120}
                    placeholder='e.g. "Gourmet Glatt"' className={inputCls} autoComplete="off" />
           </Field>
-          <Field label="Size" optional>
-            <div className="flex gap-2">
-              {(['small', 'large'] as const).map((opt) => (
-                <button key={opt} type="button" onClick={() => setSize(size === opt ? null : opt)}
-                        className={cx('rounded-[999px] border-[2px] px-4 py-1.5 text-[13px] font-bold transition',
-                          size === opt ? 'bg-forest text-paper border-forest' : 'bg-paper text-ink border-line hover:border-forest')}>
-                  {opt === 'small' ? 'Small' : 'Large'}
-                </button>
-              ))}
-            </div>
+          {/* Nov 10 client: only "Small pickup" (Large removed), same as the office form */}
+          <Field label="Small pickup?" optional>
+            <label className="flex items-start gap-3 rounded-[12px] border border-line bg-paper px-3 py-2.5 cursor-pointer" data-small-pickup>
+              <input type="checkbox" checked={size === 'small'} onChange={(e) => setSize(e.target.checked ? 'small' : null)}
+                     className="mt-1 h-5 w-5 accent-forest shrink-0" />
+              <span className="text-[14px] text-ink">
+                <b>Small pickup</b>
+                <span className="block text-[13px] text-muted mt-0.5">
+                  (Only for: 1 seltzer-size box, or 4 9×13 pans, or 2 roasters, or 2 containers. Anything more, leave it unticked.)
+                </span>
+              </span>
+            </label>
           </Field>
           <Field label="Driver instructions" optional htmlFor="ot-instr"
                  help="Where to park, which door, who to ask for.">

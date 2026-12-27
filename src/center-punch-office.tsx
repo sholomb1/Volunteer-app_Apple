@@ -145,7 +145,7 @@ export function CenterPunchPanel() {
     <div className="space-y-4" data-center-punches>
       <div className="text-[12px] text-muted">
         People on the center help list sign in on the kiosk with their 4 digits (or name tag) and tap Punch in / Punch out.
-        Forgot to punch out = closed at the end of their shift (or 11 PM) and marked "no punch-out". You can fix any time here.
+        Forgot to punch out = at 11 PM it is marked "no punch-out" and counts 0 hours until you fix the time here.
       </div>
       <section>
         <div className="font-display font-bold text-[14px] text-ink mb-1">In the center now <span className="text-muted font-semibold text-[12px]">({inNow.length}{inNow.some((v) => v.groupSize > 1) ? ` · ${inNow.reduce((n, v) => n + v.groupSize, 0)} people with their groups` : ''})</span></div>

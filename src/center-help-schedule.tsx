@@ -25,7 +25,7 @@ import {
   type CenterHelpInstance, type CenterHelpTaskType, type CenterHelpTplRow, type CenterHelpPersonRow, type CenterHelpApplyRow,
 } from './api';
 import { cx, DateInput } from './design';
-import { nyToday } from './time-format';
+import { nyToday, nyWallMs, nyDayOf, nyHourOf, nyHmOf, nyTodayLocal } from './time-format';
 import { uiConfirm, uiNotify } from './ui-dialogs';
 import {
   ShiftsViewToggle, readShiftsView, WeekCalendarShell, CalendarCardFrame, groupByDay,
@@ -39,7 +39,7 @@ const canEditNow = () => canWrite(getUser()?.role);
 const taskLabel = (t: string) => (CENTER_HELP_TASK_LABELS as Record<string, string>)[t] ?? t;
 // Nov 6 Yakov: his 6 kinds (+ Other); old "Preparing deliveries" days keep their name but it is not offered
 const TASKS = (Object.entries(CENTER_HELP_TASK_LABELS) as Array<[CenterHelpTaskType, string]>).filter(([k]) => k !== 'preparing_deliveries');
-const hhmmOf = (iso: string) => { const d = new Date(iso); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+const hhmmOf = (iso: string) => nyHmOf(iso); // Dec 24 bug: New York time, not the phone's clock
 const lbl = 'block text-[11px] font-extrabold uppercase tracking-[.05em] text-muted mb-1';
 const inp = 'w-full border border-line rounded-[8px] px-2 py-2 bg-paper text-[14px]';
 
@@ -54,7 +54,7 @@ function whoFromSignups(inst: CenterHelpInstance): Who[] {
 const shortName = (s: { first_name: string; last_name: string; typed?: boolean }) => {
   if (s.typed) return s.first_name;
   const last = String(s.last_name || '').trim();
-  return `${String(s.first_name || '').trim()}${last ? ` ${last.charAt(0)}.` : ''}`;
+  return `${String(s.first_name || '').trim()}${last ? ` ${last}` : ''}`; // Dec 10 client (review #10): full last names everywhere — never "Yermia H.".
 };
 function invalidateAll(qc: ReturnType<typeof useQueryClient>) {
   qc.invalidateQueries({ queryKey: ['center-help'] });
@@ -141,7 +141,7 @@ function CenterHelpWeekCalendar({ search, canEdit, onNew, onEdit, onCancel }: {
   onEdit: (i: CenterHelpInstance) => void; onCancel: (i: CenterHelpInstance) => void;
 }) {
   const [menuFor, setMenuFor] = useState<string | null>(null);
-  const [anchor, setAnchor] = useState<Date>(() => sundayOf(new Date()));
+  const [anchor, setAnchor] = useState<Date>(() => sundayOf(nyTodayLocal()));
   const from = dayKey(anchor);
   const to = dayKey(plusDays(anchor, 6));
   const q = useQuery({ queryKey: ['center-help', 'week', from], queryFn: () => centerHelp.instances(from, to), refetchInterval: 30_000 });
@@ -222,7 +222,7 @@ function CenterHelpList({ search, canEdit, onNew, onEdit, onCancel }: {
   search: string; canEdit: boolean; onNew: (prefillLocal: string | null) => void;
   onEdit: (i: CenterHelpInstance) => void; onCancel: (i: CenterHelpInstance) => void;
 }) {
-  const [anchor, setAnchor] = useState<Date>(() => sundayOf(new Date()));
+  const [anchor, setAnchor] = useState<Date>(() => sundayOf(nyTodayLocal()));
   const wFrom = dayKey(anchor), wTo = dayKey(plusDays(anchor, 6));
   const week = useQuery({ queryKey: ['center-help', 'week', wFrom], queryFn: () => centerHelp.instances(wFrom, wTo), refetchInterval: 30_000 });
   const up = useQuery({ queryKey: ['center-help', 'upcoming'], queryFn: () => centerHelp.instances(), refetchInterval: 30_000 });
@@ -231,9 +231,9 @@ function CenterHelpList({ search, canEdit, onNew, onEdit, onCancel }: {
   const cell = useMemo(() => {
     const m = new Map<string, CenterHelpInstance[]>();
     for (const i of week.data?.data ?? []) {
-      const h = new Date(i.starts_at).getHours();
+      const h = nyHourOf(i.starts_at);
       const s = SLOTS.find((x) => h >= x.from && h < x.to)!;
-      const k = `${dayKey(new Date(i.starts_at))}|${s.key}`;
+      const k = `${nyDayOf(i.starts_at)}|${s.key}`;
       if (!m.has(k)) m.set(k, []);
       m.get(k)!.push(i);
     }
@@ -245,7 +245,7 @@ function CenterHelpList({ search, canEdit, onNew, onEdit, onCancel }: {
   const groups = useMemo(() => {
     const out = new Map<string, CenterHelpInstance[]>();
     for (const i of (up.data?.data ?? []).filter((x) => matches(x, needle) && new Date(x.ends_at).getTime() > Date.now())) {
-      const d = new Date(i.starts_at).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+      const d = new Date(i.starts_at).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'America/New_York' });
       if (!out.has(d)) out.set(d, []);
       out.get(d)!.push(i);
     }
@@ -258,7 +258,7 @@ function CenterHelpList({ search, canEdit, onNew, onEdit, onCancel }: {
         <div className="flex items-center justify-between mb-2 gap-2 flex-wrap">
           <div className="flex items-center gap-1.5">
             <button onClick={() => setAnchor(plusDays(anchor, -7))} className={nav}>◀</button>
-            <button onClick={() => setAnchor(sundayOf(new Date()))} className={nav}>This week</button>
+            <button onClick={() => setAnchor(sundayOf(nyTodayLocal()))} className={nav}>This week</button>
             <button onClick={() => setAnchor(plusDays(anchor, 7))} className={nav}>▶</button>
             <span className="text-[12.5px] text-muted ml-1">
               {anchor.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} — {plusDays(anchor, 6).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
@@ -467,7 +467,7 @@ function Dialog({ title, onClose, children, footer }: { title: string; onClose: 
 // ════════════════════════════════════════════════════════════════════════════
 function EditDayDialog({ inst, onClose, onCancelDay }: { inst: CenterHelpInstance; onClose: () => void; onCancelDay: () => void }) {
   const qc = useQueryClient();
-  const date = dayKey(new Date(inst.starts_at));
+  const date = nyDayOf(inst.starts_at);
   const orig = useMemo(() => whoFromSignups(inst), [inst]);
   const [start, setStart] = useState(hhmmOf(inst.starts_at));
   const [end, setEnd] = useState(hhmmOf(inst.ends_at));
@@ -479,7 +479,7 @@ function EditDayDialog({ inst, onClose, onCancelDay }: { inst: CenterHelpInstanc
   const save = useMutation({
     mutationFn: async () => {
       await centerHelp.patchInstance(inst.id, {
-        startsAt: new Date(`${date}T${start}`).toISOString(), endsAt: new Date(`${date}T${end}`).toISOString(),
+        startsAt: new Date(nyWallMs(date, start)).toISOString(), endsAt: new Date(nyWallMs(date, end)).toISOString(), // Dec 24 bug: New York time
         volunteersNeeded: needed, notes: notes.trim() || null,
         ...(kind !== inst.task_type ? { taskType: kind } : {}),
       });
@@ -493,7 +493,7 @@ function EditDayDialog({ inst, onClose, onCancelDay }: { inst: CenterHelpInstanc
     onError: (e: any) => setErr(e?.message || 'Could not save'),
   });
   const timeBad = toMin(end) <= toMin(start);
-  const dayLabel = new Date(inst.starts_at).toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' });
+  const dayLabel = new Date(inst.starts_at).toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric', timeZone: 'America/New_York' });
   return (
     <Dialog title="Edit center help shift" onClose={onClose}
             footer={(
@@ -548,7 +548,7 @@ function NewCenterHelpDialog({ prefill, onClose }: { prefill: string | null; onC
   const pre = prefill ? new Date(prefill) : null;
   const [mode, setMode] = useState<'steady' | 'once'>('steady');
   const [taskType, setTaskType] = useState<CenterHelpTaskType>('packing_orders');
-  const [dow, setDow] = useState<number>(pre ? pre.getDay() : new Date().getDay());
+  const [dow, setDow] = useState<number>(pre ? pre.getDay() : new Date(`${nyToday()}T12:00:00`).getDay());
   const [date, setDate] = useState<string>(pre ? dayKey(pre) : nyToday());
   const [start, setStart] = useState<string>(pre ? `${pad(pre.getHours())}:${pad(pre.getMinutes())}` : '09:00');
   const [end, setEnd] = useState<string>(() => { const h = pre ? pre.getHours() + 2 : 11; return `${pad(Math.min(23, h))}:${pre ? pad(pre.getMinutes()) : '00'}`; });
@@ -656,6 +656,10 @@ export function CenterHelpTemplateEditor({ onClose }: { onClose: () => void }) {
   const q = useQuery({ queryKey: ['center-help-template'], queryFn: () => centerHelp.template(), staleTime: 0 });
   const [rows, setRows] = useState<Row[] | null>(null);
   const [editKey, setEditKey] = useState<string | null>(null);
+  // Dec 3 Yakov Taub: "even without pressing Done, it is getting saved." The week as it was when the box opened; the X puts it back.
+  const [snap, setSnap] = useState<Row[] | null>(null);
+  const openEdit = (key: string) => { setSnap(rows); setEditKey(key); };
+  const cancelEdit = () => { setRows(snap); setEditKey(null); };
   const [asking, setAsking] = useState(false);
   const [fromDate, setFromDate] = useState<string>(() => nyToday());
   const data = q.data?.data;
@@ -667,6 +671,7 @@ export function CenterHelpTemplateEditor({ onClose }: { onClose: () => void }) {
   const update = (key: string, patch: Partial<Row>) => setRows(list.map((r) => (r.key === key ? { ...r, ...patch } : r)));
   const addRow = (dow: number) => {
     const key = `new:${dow}:${Date.now()}`;
+    setSnap(rows);
     setRows([...list, { key, templateId: null, dow, taskType: 'packing_orders', startTime: '09:00', endTime: '11:00', needed: 1, notes: '', who: [], orig: null, remove: false }]);
     setEditKey(key);
   };
@@ -732,7 +737,7 @@ export function CenterHelpTemplateEditor({ onClose }: { onClose: () => void }) {
                   const ch = isChanged(r);
                   const short = Math.max(0, r.needed - r.who.length);
                   return (
-                    <button key={r.key} data-row={r.key} onClick={() => setEditKey(r.key)}
+                    <button key={r.key} data-row={r.key} onClick={() => openEdit(r.key)}
                             className={cx('haptic block w-full text-left rounded-[9px] border border-l-4 px-2 py-1.5 hover:bg-cream/60',
                                           short ? 'border-line border-l-clay' : 'border-line border-l-forest', ch && 'ring-2 ring-amber/60')}>
                       <div className="text-[11.5px] font-bold text-forest-deep">{fmt12(r.startTime)}–{fmt12(r.endTime)}</div>
@@ -763,7 +768,7 @@ export function CenterHelpTemplateEditor({ onClose }: { onClose: () => void }) {
       {editing && (
         <TemplateRowDialog row={editing} onChange={(patch) => update(editing.key, patch)}
                            onRemove={() => { if (!editing.orig) setRows(list.filter((r) => r.key !== editing.key)); else update(editing.key, { remove: true }); setEditKey(null); }}
-                           onClose={() => setEditKey(null)} />
+                           onClose={() => setEditKey(null)} onCancel={cancelEdit} />
       )}
       {asking && (
         <ApplyFromDateDialog count={changed.length} fromDate={fromDate} setFromDate={setFromDate} max={data?.maxDay}
@@ -773,12 +778,12 @@ export function CenterHelpTemplateEditor({ onClose }: { onClose: () => void }) {
   );
 }
 
-function TemplateRowDialog({ row, onChange, onRemove, onClose }: {
-  row: Row; onChange: (patch: Partial<Row>) => void; onRemove: () => void; onClose: () => void;
+function TemplateRowDialog({ row, onChange, onRemove, onClose, onCancel }: {
+  row: Row; onChange: (patch: Partial<Row>) => void; onRemove: () => void; onClose: () => void; onCancel: () => void;
 }) {
   const timeBad = toMin(row.endTime) <= toMin(row.startTime);
   return (
-    <Dialog title={`${DAYS[row.dow]} center help shift`} onClose={onClose}
+    <Dialog title={`${DAYS[row.dow]} center help shift`} onClose={onCancel}
             footer={(
               <div className="flex items-center justify-between">
                 <button onClick={onRemove} className={cx(btn, 'text-clay border border-clay/40 hover:bg-clay/10')}>

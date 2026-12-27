@@ -17,6 +17,7 @@
  * POST /api/pbx/forward. Read-only (dispatchers' My Dispatch → 📅 Schedule, office non-admins): Right now +
  * I'm dispatching now + the calendar (no numbers, no buttons).
  */
+import { DispatcherFlyerButtons } from './dispatch-flyer'; // Nov 17 client
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, isDispatcherLogin } from './api';
@@ -26,10 +27,13 @@ import { DispatcherPicker, niceName, type PickPerson } from './dispatcher-picker
 import { callNumber } from './office-phone'; // Nov 6 Yakov: call a dispatcher who forgot to sign in
 import { clipGap, noOneLabel } from './week-gaps'; // Nov 6 Yakov: each day shows only its own part of a gap
 import { openOfficeText } from './office-texts';
+import { nyWallAt, nyWallMs } from './time-format'; // Dec 24 bug: New York time, not the phone's clock
 
 // Nov 5 client: noCalls = the dispatcher's "Gets dispatch calls" is off
 type Slot = { id?: number | null; name: string | null; hasPhone: boolean; steady?: boolean; noCalls?: boolean; startsAt: string; endsAt: string;
-  signedInAt?: string | null; first?: string | null; phone?: string | null }; // Nov 6 Yakov: sign-in status; first + phone for office logins only
+  signedInAt?: string | null; first?: string | null; phone?: string | null; // Nov 6 Yakov: sign-in status; first + phone for office logins only
+  taken?: boolean; // Dec 22 client: a dispatcher took it in My Dispatch (Open hours) — they may give it back
+  mine?: boolean }; // Dec 22 bug: the server marks this login's own shifts (never by name)
 type Ovr = { id: string; name: string | null; number?: string; from: string; to: string; by: string | null };
 type Person = { id: number; name: string; hasPhone: boolean; onDeck?: boolean; noCalls?: boolean; noLogin?: boolean; onShiftNow?: boolean };
 type View = {
@@ -37,6 +41,7 @@ type View = {
   target: { source: string; until: number | null };
   overrides?: Ovr[]; week?: Slot[] | null; roster?: Person[];
   isAdmin: boolean; sandbox: boolean; connected?: boolean;
+  backupLabel?: string | null; // Nov 11 client: "SR, ends in 5777"
 };
 
 const TZ = 'America/New_York';
@@ -57,9 +62,6 @@ const rowSpan = (a: number, b: number, k: string) => `${dayKey(a) === k ? tm(a) 
 const span = (a: string | number, b: string | number) => (dayKey(a) === dayKey(b) ? `${tm(a)} – ${tm(b)}` : `${tm(a)} – ${when(b)}`);
 const btn = 'px-3 py-1.5 rounded-full text-[13px] font-bold border haptic disabled:opacity-50';
 const input = 'rounded-[10px] border border-line bg-paper px-3 py-2 text-[14px] text-ink';
-const pad = (n: number) => String(n).padStart(2, '0');
-const localDate = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-const localTime = (d: Date) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
 const errText = (e: any, fb: string) => e?.body?.error || e?.message || fb;
 /** ms of `hour`:00 New York time on the NY day `key` (YYYY-MM-DD). */
 function nyAt(key: string, hour: number) {
@@ -75,7 +77,7 @@ const DAY_START = 6, BAR_HOURS = 20; // the bar: 6 AM – 2 AM
  *  📞 Call / 💬 Text (office logins only — dispatchers see the status only; the number is never shown);
  *  a shift starting within 30 min → "Starts at 2:30 PM". Nothing for other shifts. */
 const SOON = 30 * 60e3;
-type SignInShift = { name: string | null; first?: string | null; phone?: string | null; from: number; to: number; signedInAt?: string | null };
+type SignInShift = { name: string | null; first?: string | null; phone?: string | null; from: number; to: number; signedInAt?: string | null; mine?: boolean };
 const shows = (x: SignInShift, now: number) => x.name != null && x.to > now && x.from <= now + SOON;
 const agoText = (ms: number) => { const m = Math.max(0, Math.round(ms / 60e3)); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} hr${m % 60 ? ` ${m % 60} min` : ''}`; };
 const fullTm = (t: string | number) => new Date(t).toLocaleTimeString('en-US', { timeZone: TZ, hour: 'numeric', minute: '2-digit' });
@@ -103,7 +105,7 @@ export function ShiftSignIn({ x, showName = false, next = false }: { x: SignInSh
     </div>
   );
 }
-const toSignIn = (w: Slot): SignInShift => ({ name: w.name, first: w.first, phone: w.phone, from: Date.parse(w.startsAt), to: Date.parse(w.endsAt), signedInAt: w.signedInAt });
+const toSignIn = (w: Slot): SignInShift => ({ name: w.name, first: w.first, phone: w.phone, from: Date.parse(w.startsAt), to: Date.parse(w.endsAt), signedInAt: w.signedInAt, mine: w.mine });
 
 const KEY = ['pbx-forward', 'week'];
 
@@ -140,7 +142,7 @@ export function WhoGetsCallsPanel({ readOnly = false }: { readOnly?: boolean } =
   const say = (text: string, bad = false) => setMsg({ text, bad });
   const send = useMutation({
     mutationFn: (b: Record<string, unknown>) => api<{ data: { now: string; until: string | null } }>('/api/pbx/forward', { method: 'POST', body: JSON.stringify(b) }),
-    onSuccess: (_r, b) => { say(b.off ? `Forwarding is off. Calls to ${dl.short} follow the rules set in the Reliable app.` : 'Stopped. Calls follow the calendar again.'); refresh(); },
+    onSuccess: (_r, b) => { say(b.off ? `Forwarding is off. No cell rings now, only the dispatch line (${dl.short}).` : 'Stopped. Calls follow the calendar again.'); refresh(); },
     onError: (e) => say(errText(e, 'Something went wrong.'), true),
   });
   const auto = useMutation({
@@ -188,7 +190,10 @@ export function WhoGetsCallsPanel({ readOnly = false }: { readOnly?: boolean } =
   const tNow = Date.now();
   const nowNames = new Set((v.week ?? []).filter((w) => w.name && Date.parse(w.startsAt) <= tNow && tNow < Date.parse(w.endsAt)).map((w) => w.name));
   const roster = (v.roster ?? []).map((r) => (nowNames.has(r.name) ? { ...r, onShiftNow: true } : r));
-  const signIns = (v.week ?? []).map(toSignIn).filter((x) => shows(x, tNow)); // Nov 6 Yakov
+  // Dec 2 Shmuel Rokeach ("Y does dispatching need to see all this?"): a dispatcher login sees only its own sign-in status.
+  const disp = isDispatcherLogin();
+  // Dec 22 bug: own shifts = the server's mine flag (the login's name can differ from the roster name)
+  const signIns = (v.week ?? []).map(toSignIn).filter((x) => shows(x, tNow) && (!disp || x.mine)); // Nov 6 Yakov
   // Nov 6 Yakov: + the next shift (not already listed), so its status is always in view for the current AND the next shift
   const nextSI = nextShift && !signIns.some((x) => x.from === Date.parse(nextShift.startsAt) && x.name === nextShift.name) ? toSignIn(nextShift) : null;
 
@@ -204,7 +209,7 @@ export function WhoGetsCallsPanel({ readOnly = false }: { readOnly?: boolean } =
         <div className={`text-[11px] font-extrabold uppercase tracking-[.14em] ${on ? 'text-paper/70' : 'text-muted'}`}>Right now</div>
         {on ? (
           <div className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-1">
-            <span className="text-[22px] leading-tight font-display font-semibold">{s.name || (s.source === 'backup' ? 'The backup cell' : 'A cell')}</span>
+            <span className="text-[22px] leading-tight font-display font-semibold">{s.source === 'backup' || (!!s.backup && s.number === s.backup) ? `The backup cell${v.backupLabel ? ` (${v.backupLabel})` : ''}` : s.name || 'A cell'}</span>
             {v.isAdmin && s.source !== 'backup' && s.number !== s.backup && <span className="text-[14px] font-bold text-paper/85">{pretty(s.number)}</span>}
             {why && <span className="text-[14px] font-semibold text-paper/85">— {why}</span>}
             {v.isAdmin && byHand && (
@@ -213,7 +218,7 @@ export function WhoGetsCallsPanel({ readOnly = false }: { readOnly?: boolean } =
             )}
           </div>
         ) : (
-          <div className="mt-1 text-[19px] leading-tight font-display font-semibold">Nobody put on — calls to {dl.short} follow the rules set in the Reliable app{offWhy && <span className="text-[14px] font-sans text-muted">{offWhy}</span>}</div>
+          <div className="mt-1 text-[19px] leading-tight font-display font-semibold">Nobody put on — no cell rings, only the dispatch line ({dl.short}){offWhy && <span className="text-[14px] font-sans text-muted">{offWhy}</span>}</div>
         )}
         {s.lastError && <div className="mt-2 rounded-[8px] bg-clay text-paper text-[13px] font-bold px-2.5 py-1.5">The last switch didn't work: {s.lastError}</div>}
         {(signIns.length > 0 || nextSI) && ( /* Nov 6 Yakov: did the dispatcher on shift sign in? + who is next */
@@ -228,17 +233,17 @@ export function WhoGetsCallsPanel({ readOnly = false }: { readOnly?: boolean } =
         )}
         {v.isAdmin && on && !byHand && (
           <button type="button" disabled={send.isPending}
-                  onClick={() => { if (window.confirm(`Turn forwarding off? Until the next shift, no cell rings: dispatch calls (${dl.short}) will follow the rules set in the Reliable app.`)) send.mutate({ off: true }); }}
+                  onClick={() => { if (window.confirm(`Turn forwarding off? Until the next shift, no cell rings, only the dispatch line (${dl.short}).`)) send.mutate({ off: true }); }}
                   className="mt-2 block text-[12.5px] font-bold text-paper/85 underline">Turn forwarding off</button>
         )}
-        {!v.isAdmin && (
+        {!v.isAdmin && !readOnly && ( /* Dec 22 client: My Dispatch (readOnly) has one Take / End card instead */
           <div className="mt-3">{/* Nov 5 client: read-only Schedule still has "I'm dispatching now" */}
             <DispatchingNowButton className={`${btn} ${on ? 'bg-paper text-forest border-paper' : 'bg-forest text-paper border-forest'}`}
                                   msgClassName={`text-[12.5px] mt-1.5 ${on ? 'text-paper' : 'text-ink'}`} />
           </div>
         )}
       </div>
-      {v.isAdmin && <PutOnNow roster={roster} nextShift={nextShift} auto={s.auto} onDone={(t, bad) => { say(t, bad); refresh(); }} />}
+      {v.isAdmin && <PutOnNow roster={roster} nextShift={nextShift} auto={s.auto} hasBackup={!!s.backup} onDone={(t, bad) => { say(t, bad); refresh(); }} />}
       {v.isAdmin && v.connected === false && (
         <div className="rounded-[12px] border border-amber/60 bg-amber-soft px-3 py-2 text-[13px] text-ink">
           ⚠️ The office phone system isn't set up for forwarding here (Admin → Dispatch settings → Phone system), so calls can't be moved yet.
@@ -246,8 +251,8 @@ export function WhoGetsCallsPanel({ readOnly = false }: { readOnly?: boolean } =
       )}
       {v.sandbox && <div className="text-[12px] text-muted">Test site: nothing is changed on the real phone system.</div>}
 
-      {/* 2. Calendar: Active / Not active (= "Follow the regular schedule") */}
-      <div className="rounded-[14px] border border-line bg-paper px-4 py-3 space-y-2" data-calendar-switch>
+      {/* 2. Calendar: Active / Not active (= "Follow the regular schedule"). Dec 2: not for dispatchers. */}
+      {!disp && <div className="rounded-[14px] border border-line bg-paper px-4 py-3 space-y-2" data-calendar-switch>
         <div className="flex flex-wrap items-center gap-3">
           <span className="text-[15px] font-bold text-ink">Calendar</span>
           {v.isAdmin ? (
@@ -268,7 +273,7 @@ export function WhoGetsCallsPanel({ readOnly = false }: { readOnly?: boolean } =
         {v.isAdmin && (
           /* the backup cell is never shown — only that one is saved */
           <div className="flex flex-wrap items-center gap-2 text-[12.5px]">
-            <span className="text-muted">No one on shift: calls go to {s.backup ? <b className="text-ink">the backup cell</b> : <b className="text-ink">nobody</b>}.</span>
+            <span className="text-muted">No one on shift: calls go to {s.backup ? <b className="text-ink">the backup cell{v.backupLabel ? ` (${v.backupLabel})` : ''}</b> : <b className="text-ink">nobody</b>}.</span>
             {backup === null ? (
               <>
                 <button type="button" onClick={() => setBackup('')} className="font-bold text-forest underline">{s.backup ? 'Change' : 'Add a backup cell'}</button>
@@ -283,14 +288,14 @@ export function WhoGetsCallsPanel({ readOnly = false }: { readOnly?: boolean } =
             )}
           </div>
         )}
-      </div>
+      </div>}
 
       {msg && <div className={`text-[13px] font-bold ${msg.bad ? 'text-clay' : 'text-forest'}`} role="status">{msg.text}</div>}
 
-      {/* 3. The week */}
-      <WeekCalendar week={v.week ?? null} overrides={overrides} auto={s.auto} admin={v.isAdmin}
+      {/* 3. The week. Dec 2 Shmuel Rokeach: dispatchers see only their own shifts and the open hours. */}
+      {disp ? <DispatcherWeek week={v.week ?? null} /> : <WeekCalendar week={v.week ?? null} overrides={overrides} auto={s.auto} admin={v.isAdmin}
                     onRemove={v.isAdmin ? (o) => { if (window.confirm(`Remove this? ${o.name ?? pretty(o.number)}, ${dayName(o.from)} ${span(o.from, o.to)}`)) del.mutate([o.id]); } : undefined}
-                    onPlan={v.isAdmin ? (from, to) => setPlan({ from, to }) : undefined} />
+                    onPlan={v.isAdmin ? (from, to) => setPlan({ from, to }) : undefined} />}
 
       {v.isAdmin && (plan ? (
         <OverrideForm key={`${plan.from ?? ''}-${plan.to ?? ''}`} roster={roster} from={plan.from} to={plan.to} onClose={() => setPlan(null)}
@@ -303,21 +308,21 @@ export function WhoGetsCallsPanel({ readOnly = false }: { readOnly?: boolean } =
 }
 
 /** Nov 5 client: "Put someone on right now" — a dispatcher (on deck first) or a typed number, until a time. */
-function PutOnNow({ roster, nextShift, auto, onDone }: { roster: Person[]; nextShift: Slot | null; auto: boolean; onDone: (text: string, bad?: boolean) => void }) {
+function PutOnNow({ roster, nextShift, auto, hasBackup, onDone }: { roster: Person[]; nextShift: Slot | null; auto: boolean; hasBackup: boolean; onDone: (text: string, bad?: boolean) => void }) {
   const list = useMemo(() => onDeckFirst(roster), [roster]);
   const dl = useDispatchLine();
   const [who, setWho] = useState('');
   const [num, setNum] = useState('');
   const [name, setName] = useState('');
   const canNext = !!nextShift && auto;
-  const [until, setUntil] = useState<string>(canNext ? 'next' : 'stop');
+  const [until, setUntil] = useState<string>(canNext ? 'next' : '4'); // Nov 10 client: no more "Until I stop it"
   const [err, setErr] = useState<string | null>(null);
   const save = useMutation({
     mutationFn: (b: Record<string, unknown>) => api<{ data: { override: Ovr; switched: boolean; warning: string | null } }>('/api/admin/pbx/forward-override', { method: 'POST', body: JSON.stringify(b) }),
     onSuccess: (r) => {
       const o = r.data.override;
       setWho(''); setNum(''); setName('');
-      onDone(`Done. Calls go to ${o.name ?? pretty(o.number)} now.${r.data.warning ? ` But the phone didn't switch yet: ${r.data.warning}` : ''}`, !!r.data.warning);
+      onDone(`Done. Calls go to ${o.name ?? pretty(o.number)} until ${when(o.to)}. The admins got a message.${r.data.warning ? ` But the phone didn't switch yet: ${r.data.warning}` : ''}`, !!r.data.warning);
     },
     onError: (e) => setErr(errText(e, "Couldn't do it.")),
   });
@@ -326,7 +331,14 @@ function PutOnNow({ roster, nextShift, auto, onDone }: { roster: Person[]; nextS
     if (!who) return setErr('Pick who gets the calls.');
     if (who === 'other' && num.replace(/\D/g, '').length < 10) return setErr('Type a 10-digit phone number.');
     const now = Date.now();
-    const to = until === 'next' && nextShift ? Date.parse(nextShift.startsAt) : until === 'stop' ? now + 14 * 86400e3 - 10 * 60e3 : now + Number(until) * H;
+    // Nov 10 client: it only lasts until the next shift - say so and ask to confirm
+    const nextAt = canNext && nextShift ? Date.parse(nextShift.startsAt) : null;
+    const to = until === 'next' && nextAt ? nextAt : Math.min(now + Number(until) * H, nextAt ?? Infinity);
+    const whoName = who === 'other' ? (name.trim() || num.trim()) : (list.find((p) => String(p.id) === who)?.name ?? 'this person');
+    const msg = `${dl.short[0]!.toUpperCase()}${dl.short.slice(1)} calls will go to ${whoName} until ${when(to)}.\n\n`
+      + (nextAt && to >= nextAt ? `This only lasts until the next shift (${nextShift!.name}, ${when(nextAt)}). Then the calendar takes over again.` : 'Then the calendar takes over again.')
+      + '\n\nThe admins will get a message about it.\n\nOK?';
+    if (!window.confirm(msg)) return;
     save.mutate({ ...(who === 'other' ? { number: num, name } : { volunteerId: Number(who) }), from: new Date(now).toISOString(), to: new Date(to).toISOString() });
   };
   return (
@@ -334,8 +346,10 @@ function PutOnNow({ roster, nextShift, auto, onDone }: { roster: Person[]; nextS
       <div className="font-display font-semibold text-[16px] text-ink">Put someone on right now</div>
       {/* Nov 6 client: say plainly how this and the Reliable phone app work together */}
       <div className="rounded-[10px] bg-cream border border-line px-3 py-2 text-[12.5px] text-ink" data-reliable-note>
-        ℹ️ Putting someone on here overrides what is set for {dl.short} in the Reliable phone app.
-        When nobody is put on (forwarding off), calls follow the rules set in the Reliable app.
+        {/* Nov 9 client: "Correct box" — the app and the Reliable app change the SAME setting of the dispatch line */}
+        <b>This only lasts until the next shift starts.</b> Then the calendar takes over again.<br />
+        ℹ️ This page decides where {dl.short} calls go. If someone changes it in the Reliable phone app, this page will change it back.
+        {' '}When nobody is put on and no one is on shift, {auto && hasBackup ? <b>calls go to the backup cell</b> : <b>no cell rings, only {dl.short} itself</b>}.{auto && hasBackup && ' You can change it under Calendar, just below.'}
       </div>
       <WhoPicker roster={list} who={who} setWho={setWho} num={num} setNum={setNum} name={name} setName={setName} />
       <div className="flex flex-wrap items-center gap-2">
@@ -344,7 +358,7 @@ function PutOnNow({ roster, nextShift, auto, onDone }: { roster: Person[]; nextS
           <option value="1">For 1 hour</option>
           <option value="2">For 2 hours</option>
           <option value="4">For 4 hours</option>
-          <option value="stop">Until I stop it</option>
+          {!canNext && <option value="8">For 8 hours</option>}
         </select>
         <button type="button" disabled={save.isPending} onClick={submit} className={`${btn} bg-forest text-paper border-forest text-[14px] px-4 py-2`} data-put-on>{save.isPending ? 'Saving…' : 'Put on now'}</button>
       </div>
@@ -357,6 +371,120 @@ type Item = { key: string; kind: 'shift' | 'gap' | 'ovr'; from: number; to: numb
   signedInAt?: string | null; first?: string | null; phone?: string | null }; // Nov 6 Yakov
 /** Nov 5 client: "make the calendar a drop more friendly" — one row per day (today first), a 6 AM – 2 AM bar:
  *  shifts green (overlaps stack), hand picks blue, no one scheduled light orange. Tap a block for details. */
+/** Dec 2 Shmuel Rokeach ("Y does dispatching need to see all this?"): a dispatcher's Schedule shows only
+ *  their own shifts and the hours with no one on, for the next 7 days. No flyer, no one else's sign-in status. */
+/** Dec 22 client ("Can I accept a shift"): tap an open-hours chip → "Take Tue 5 PM – 7 PM?" with an optional shorter
+ *  From / Until inside that window (half hours, 30 min to 12 hours; default the whole window) → a real shift for them
+ *  (POST /api/pbx/my-dispatch/shift; the office gets an alert). */
+const STEP = 30 * 60e3;
+type OpenSpot = { key: string; day: number; from: number; to: number };
+function TakeOpen({ g, onClose, onDone }: { g: OpenSpot; onClose: () => void; onDone: (t: string, bad?: boolean) => void }) {
+  const times = useMemo(() => {
+    const out = [g.from];
+    for (let t = Math.floor(g.from / STEP) * STEP + STEP; t < g.to; t += STEP) out.push(t);
+    out.push(g.to);
+    return out;
+  }, [g.from, g.to]);
+  const untilsFor = (f: number) => times.filter((t) => t - f >= STEP && t - f <= 12 * H);
+  const [from, setFrom] = useState(g.from);
+  const [to, setTo] = useState(() => untilsFor(g.from).slice(-1)[0] ?? g.to);
+  const [err, setErr] = useState<string | null>(null);
+  const untils = untilsFor(from);
+  const froms = times.filter((t) => untilsFor(t).length > 0);
+  const k = dayKey(g.day);
+  const take = useMutation({
+    mutationFn: () => api<{ data: { id: number; when: string } }>('/api/pbx/my-dispatch/shift', { method: 'POST', body: JSON.stringify({ from: new Date(from).toISOString(), to: new Date(to).toISOString() }) }),
+    onSuccess: (r) => onDone(`Done. ${r.data.when} is your shift now. The office got a message.`),
+    onError: (e) => setErr(errText(e, "Couldn't take it.")),
+  });
+  const opt = (t: number) => <option key={t} value={t}>{dayKey(t) === k ? tm(t) : `${wkd(t)} ${tm(t)}`}</option>;
+  return (
+    <div className="mt-2 rounded-[12px] border-2 border-amber/60 bg-paper px-3 py-2.5 space-y-2" data-take-open>
+      <div className="text-[14.5px] font-bold text-ink">Take {wkd(g.day)} {rowSpan(from, to, k)}?</div>
+      {froms.length === 0 ? <div className="text-[13px] text-muted">This spot is too short to take (under 30 minutes).</div> : (
+        <div className="flex flex-wrap items-center gap-2 text-[13px] text-muted">
+          <label className="flex items-center gap-1">From
+            <select className={`${input} py-1.5`} value={from} aria-label="From"
+                    onChange={(e) => { const f = Number(e.target.value); setFrom(f); const u = untilsFor(f); if (!u.includes(to)) setTo(u.slice(-1)[0] ?? g.to); }}>
+              {froms.map(opt)}
+            </select></label>
+          <label className="flex items-center gap-1">Until
+            <select className={`${input} py-1.5`} value={to} aria-label="Until" onChange={(e) => setTo(Number(e.target.value))}>
+              {untils.map(opt)}
+            </select></label>
+        </div>)}
+      <div className="flex flex-wrap gap-2">
+        <button type="button" disabled={take.isPending || froms.length === 0} onClick={() => { setErr(null); take.mutate(); }}
+                className={`${btn} bg-forest text-paper border-forest text-[14px] px-4 py-2`} data-take-open-yes>{take.isPending ? 'Saving…' : 'Take it'}</button>
+        <button type="button" onClick={onClose} className={`${btn} border-line text-ink bg-paper text-[14px] px-4 py-2`}>Cancel</button>
+      </div>
+      {err && <div className="text-[13px] font-bold text-clay">{err}</div>}
+    </div>
+  );
+}
+
+function DispatcherWeek({ week }: { week: Slot[] | null }) {
+  const qc = useQueryClient();
+  const [pick, setPick] = useState<string | null>(null);
+  const [msg, setMsg] = useState<{ t: string; bad?: boolean } | null>(null);
+  const refresh = () => { void qc.invalidateQueries({ queryKey: KEY }); void qc.invalidateQueries({ queryKey: ['my-dispatch'] }); };
+  // Dec 22 client: give back a shift they took here, at least 1 hour before it starts (office-made ones: ask the office)
+  const giveBack = useMutation({
+    mutationFn: (id: number) => api<{ data: { when: string } }>(`/api/pbx/my-dispatch/shift/${id}`, { method: 'DELETE' }),
+    onSuccess: (r) => { setMsg({ t: `Done. You gave back ${r.data.when}. The office got a message.` }); refresh(); },
+    onError: (e) => setMsg({ t: errText(e, "Couldn't give it back."), bad: true }),
+  });
+  const now = Date.now();
+  const mine = (week ?? []).filter((w) => w.mine && Date.parse(w.endsAt) > now)
+    .sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt));
+  const open: OpenSpot[] = [];
+  for (let i = 0; i < 7; i++) {
+    const k = dayKey(now + i * 86400e3);
+    const start = nyAt(k, DAY_START), barEnd = start + BAR_HOURS * H;
+    (week ?? []).filter((w) => w.name == null).forEach((w, j) => {
+      const c = clipGap({ from: Date.parse(w.startsAt), to: Date.parse(w.endsAt) } as any, start, barEnd);
+      if (c && c.to > now) open.push({ key: `${k}-${j}`, day: start, from: Math.max(c.from, now), to: c.to });
+    });
+  }
+  open.sort((a, b) => a.from - b.from);
+  const box = 'rounded-[14px] border border-line bg-paper px-4 py-3';
+  return (
+    <div className="space-y-3" data-dispatcher-week>
+      <div className={box} data-my-shifts>
+        <h3 className="font-display font-semibold text-[16px] text-ink">🗓️ My shifts</h3>
+        <div className="text-[12px] text-muted mb-1.5">The next 7 days</div>
+        {week == null ? <div className="text-[13px] text-clay font-bold">Couldn't load the schedule.</div>
+          : mine.length === 0 ? <div className="text-[13.5px] text-muted">No shifts for you in the next 7 days.</div>
+          : <ul className="space-y-1">{mine.map((w, i) => (
+              <li key={`${w.id ?? i}-${w.startsAt}`} className="text-[14px] text-ink">
+                <b>{dayName(w.startsAt)}</b> · <span className="tabular-nums">{span(w.startsAt, w.endsAt)}</span>
+                {w.noCalls && <span className="text-clay font-bold"> · no calls</span>}
+                {w.id != null && Date.parse(w.startsAt) > now && ( // Dec 22 client: always able to give back their own shift
+                  <button type="button" disabled={giveBack.isPending} data-give-back
+                          onClick={() => { if (window.confirm(`Give back ${dayName(w.startsAt)} ${span(w.startsAt, w.endsAt)}?\n\nThe office will get a message.`)) { setMsg(null); giveBack.mutate(w.id!); } }}
+                          className={`${btn} ml-2 border-clay/40 text-clay bg-paper py-0.5 text-[12px]`}>Give back</button>)}
+              </li>))}</ul>}
+      </div>
+      <div className={box} data-open-hours>
+        <h3 className="font-display font-semibold text-[16px] text-ink">🟧 Open hours</h3>
+        <div className="text-[12px] text-muted mb-1.5">No one is on these hours. You can take the one happening now.</div>
+        {week == null ? null
+          : open.length === 0 ? <div className="text-[13.5px] text-muted">Every hour has someone this week.</div>
+          : <div className="flex flex-wrap gap-1.5">{open.map((g) => (
+              <button type="button" key={g.key} disabled={g.from > now + 5 * 60e3} // Dec 22 client: only the open time happening now can be taken
+                      onClick={() => { setMsg(null); setPick(pick === g.key ? null : g.key); }} data-open-chip
+                      className={`rounded-full border px-2.5 py-0.5 text-[12.5px] text-[#9a5a12] ${g.from > now + 5 * 60e3 ? 'border-amber/40 bg-amber-soft/60 cursor-default' : 'haptic border-[#9a5a12] bg-amber/40 font-bold'} ${pick === g.key ? 'ring-2 ring-[#9a5a12]' : ''}`}>
+                {g.from <= now + 5 * 60e3 && <span>Take now {'\u00b7'} </span>}
+                <b>{new Date(g.day).toLocaleDateString('en-US', { timeZone: TZ, weekday: 'short' })}</b> <span className="tabular-nums">{rowSpan(g.from, g.to, dayKey(g.day))}</span>
+              </button>))}</div>}
+        {(() => { const g = open.find((x) => x.key === pick); return g ? <TakeOpen key={g.key} g={g} onClose={() => setPick(null)}
+          onDone={(t, bad) => { setPick(null); setMsg({ t, bad }); refresh(); }} /> : null; })()}
+      </div>
+      {msg && <div className={`text-[13px] font-bold ${msg.bad ? 'text-clay' : 'text-forest'}`} data-take-msg>{msg.t}</div>}
+    </div>
+  );
+}
+
 function WeekCalendar({ week, overrides, auto, admin, onRemove, onPlan }: { week: Slot[] | null; overrides: Ovr[]; auto: boolean; admin: boolean;
   onRemove?: (o: Ovr) => void; onPlan?: (from: number, to: number) => void }) {
   const [sel, setSel] = useState<string | null>(null);
@@ -413,6 +541,7 @@ function WeekCalendar({ week, overrides, auto, admin, onRemove, onPlan }: { week
           <span><span className="inline-block w-2.5 h-2.5 rounded-sm bg-sky-soft border border-sky/50 align-middle" /> put on by hand</span>
           <span><span className="inline-block w-2.5 h-2.5 rounded-sm bg-amber-soft border border-amber/60 align-middle" /> no one scheduled</span>
         </span>
+        <DispatcherFlyerButtons />{/* Nov 17 client: "dispatcher shifts needed" flyer */}
       </div>
       {!auto && <div className="px-4 py-2 text-[12.5px] bg-cream text-ink border-b border-line">Calendar is not active: shifts don't move the calls now. Hand picks still do.</div>}
       {week == null && <div className="px-4 py-2 text-[12.5px] text-clay font-bold">Couldn't load the schedule.</div>}
@@ -476,9 +605,9 @@ function WeekCalendar({ week, overrides, auto, admin, onRemove, onPlan }: { week
                     {onRemove && <button type="button" onClick={() => onRemove(picked.o!)} className={`${btn} border-clay/40 text-clay bg-paper`}>Remove</button>}
                   </>) : (<>
                     <div><b>{picked.name}</b> · on shift {dayName(picked.from)}, {span(picked.from, picked.to)}{picked.steady && <span className="text-muted"> · every week</span>}</div>
-                    {picked.noCalls && <div className="text-clay font-bold text-[12.5px]">Gets dispatch calls is off for him, so calls go to the next one on shift or the backup.</div>}
-                    {coveredByOvr(picked) && <div className="text-muted text-[12.5px]">Someone is put on by hand at this time, so the calls go to him instead.</div>}
-                    {admin && !picked.hasPhone && <div className="text-clay font-bold text-[12.5px]">No cell on file — calls can't go to him. Add it on the Roster.</div>}
+                    {picked.noCalls && <div className="text-clay font-bold text-[12.5px]">Gets dispatch calls is off for this dispatcher, so calls go to the next one on shift or the backup.</div>}
+                    {coveredByOvr(picked) && <div className="text-muted text-[12.5px]">Someone is put on by hand at this time, so the calls go to that person instead.</div>}
+                    {admin && !picked.hasPhone && <div className="text-clay font-bold text-[12.5px]">No cell on file — calls can't go to them. Add it on the Roster.</div>}
                     {admin && <div className="text-muted text-[12.5px]">To change shifts: Dispatcher shifts, below.</div>}
                   </>)}
                 </div>
@@ -494,15 +623,16 @@ function WeekCalendar({ week, overrides, auto, admin, onRemove, onPlan }: { week
 /** "Plan a change for later…": from – to, then back to the calendar. */
 function OverrideForm({ roster, from: from0, to: to0, onDone, onClose }: { roster: Person[]; from?: number; to?: number; onDone: (text: string, bad?: boolean) => void; onClose: () => void }) {
   const list = useMemo(() => onDeckFirst(roster), [roster]);
-  const start = () => { if (from0) return new Date(Math.max(from0, Date.now())); const d = new Date(); d.setMinutes(d.getMinutes() < 30 ? 30 : 60, 0, 0); return d; };
+  const start = () => { if (from0) return new Date(Math.max(from0, Date.now())); const d = new Date(); d.setUTCMinutes(d.getUTCMinutes() < 30 ? 30 : 60, 0, 0); return d; };
   const end = () => (to0 ? new Date(to0) : new Date(start().getTime() + 4 * H));
   const [who, setWho] = useState('');
   const [num, setNum] = useState('');
   const [name, setName] = useState('');
-  const [fd, setFd] = useState(() => localDate(start()));
-  const [ft, setFt] = useState(() => localTime(start()));
-  const [td, setTd] = useState(() => localDate(end()));
-  const [tt, setTt] = useState(() => localTime(end()));
+  // Dec 24 bug: the boxes show and save New York time (was the phone's own clock).
+  const [fd, setFd] = useState(() => nyWallAt(start()).slice(0, 10));
+  const [ft, setFt] = useState(() => nyWallAt(start()).slice(11, 16));
+  const [td, setTd] = useState(() => nyWallAt(end()).slice(0, 10));
+  const [tt, setTt] = useState(() => nyWallAt(end()).slice(11, 16));
   const [err, setErr] = useState<string | null>(null);
   const save = useMutation({
     mutationFn: (b: Record<string, unknown>) => api<{ data: { override: Ovr; switched: boolean; warning: string | null } }>('/api/admin/pbx/forward-override', { method: 'POST', body: JSON.stringify(b) }),
@@ -514,7 +644,7 @@ function OverrideForm({ roster, from: from0, to: to0, onDone, onClose }: { roste
   });
   const submit = () => {
     setErr(null);
-    const from = new Date(`${fd}T${ft}`), to = new Date(`${td}T${tt}`);
+    const from = new Date(nyWallMs(fd, ft)), to = new Date(nyWallMs(td, tt));
     if (!who) return setErr('Pick who gets the calls.');
     if (!Number.isFinite(from.getTime()) || !Number.isFinite(to.getTime())) return setErr('Pick the From and To day and time.');
     if (to <= from) return setErr('The To time must be after the From time.');

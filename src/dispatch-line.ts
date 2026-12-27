@@ -7,7 +7,7 @@
  *   dispatchLine()     → the same, from the module cache                                        (plain strings)
  */
 import { useQuery } from '@tanstack/react-query';
-import { api } from './api';
+import { summaryPart } from './office-summary'; // Dec 24 speed
 
 export const DISPATCH_NUMBER = '(845) 363-5323';
 const DEFAULT_EXT = '103';
@@ -31,7 +31,7 @@ export function useDispatchLine(): DispatchLine {
     retry: false,
     queryFn: async () => {
       try {
-        const r = await api<{ data: { shared: string | null } }>('/api/pbx/my-extension');
+        const r = await summaryPart<{ data: { shared: string | null } }>('pbx-my-extension'); // Dec 24 speed: with the other office parts
         setDispatchExt(r?.data?.shared);
         return r?.data?.shared ?? null;
       } catch { return null; } // not set up / no access: keep 103

@@ -25,8 +25,10 @@ export function BottomNav() {
   // Total unread across DMs + pickup chats — drives the dot on the Chat tab.
   // Gated on auth so it never fires (and 401-redirects) from the login screen.
   const authed = !!getToken();
-  const dmUnread = useQuery({ queryKey: ['dm-unread'], queryFn: dm.unread, refetchInterval: 20_000, enabled: authed });
-  const pickupUnread = useQuery({ queryKey: ['pickup-chat-summary'], queryFn: volunteer.chatSummary, refetchInterval: 20_000, enabled: authed });
+  // Dec 24 speed: every minute (was 20 s), paused while the app is hidden, fresh when it comes back.
+  // The Chat screen checks every 30 s, an open chat every 10 s.
+  const dmUnread = useQuery({ queryKey: ['dm-unread'], queryFn: dm.unread, refetchInterval: 60_000, refetchOnWindowFocus: true, enabled: authed });
+  const pickupUnread = useQuery({ queryKey: ['pickup-chat-summary'], queryFn: volunteer.chatSummary, refetchInterval: 60_000, refetchOnWindowFocus: true, enabled: authed });
   const chatUnread = (dmUnread.data?.data?.total ?? 0) + (pickupUnread.data?.data?.total ?? 0);
   if (pathname.startsWith('/pickup/') || pathname === '/login' || pathname.startsWith('/post')) return null;
   // Sits as the last child of the fixed-height PhoneFrame column — pinned to

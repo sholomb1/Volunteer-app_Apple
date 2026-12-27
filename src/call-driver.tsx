@@ -15,13 +15,13 @@
  * contact, else the street; the day when not today) — never the internal pickup number (pickup-label.ts).
  * Callers pass `pickup`; without it (alert pop-up) the pickup is looked up once when Text is tapped.
  */
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, canWrite, getUser } from './api';
 import { fmtTimeEastern } from './time-format';
 import { displayPhone } from './display'; // Oct 23 client
 import type { CallRow } from './on-call';
-import { driverTextPrefill, type PickupLabelInput } from './pickup-label'; // Oct 22 client: name the pickup, never its id
+import { driverTextPrefill, hasOwnWords, type PickupLabelInput } from './pickup-label'; // Oct 22 client: name the pickup, never its id
 import { useNightSend, ScheduledTexts, personalSched, refreshScheduled } from './late-night'; // Oct 23 client: late-night prompt
 
 type Driver = { volunteer_id: number | string; first_name?: string | null; last_name?: string | null; phone?: string | null };
@@ -43,6 +43,9 @@ export function calledLine(c: Pick<CallRow, 'occurredAt' | 'outcome' | 'byName'>
 }
 
 const telOf = (p: string) => p.replace(/[^\d+]/g, '');
+// Dec 24 bug check: 17 of 168 calls were tapped again within a minute (the call takes ~2 s to start).
+// One tap = one call: "Calling…" at once, more taps on that button do nothing for 10 s (or until the call log is saved).
+const CALL_LOCK_MS = 10_000;
 
 export function DriverCallButtons({ pickupId, pickupRef, pickup, drivers, big }: {
   pickupId: number; pickupRef?: string | null; drivers: Driver[]; big?: boolean;
@@ -58,6 +61,10 @@ export function DriverCallButtons({ pickupId, pickupRef, pickup, drivers, big }:
   const [texting, setTexting] = useState<{ id: number; name: string; phone: string } | null>(null);
   const [txtMsg, setTxtMsg] = useState('');
   const [txtNote, setTxtNote] = useState<string | null>(null);
+  const [txtPrefill, setTxtPrefill] = useState(''); // Dec 24 bug check: the first line we filled in
+  const canSendTxt = hasOwnWords(txtMsg, txtPrefill);  // Send only after something is typed beyond it
+  const [callingVid, setCallingVid] = useState<number | null>(null);
+  const callAt = useRef(new Map<number, number>());
   // Oct 23 client: late at night "It's 1:12 AM. Send now, or schedule it?" (late-night.tsx).
   const sendText = useNightSend({
     send: (c: boolean) => api('/api/sms/send-one', { method: 'POST', body: JSON.stringify({ phone: texting!.phone, body: txtMsg.trim(), ...(c ? { confirmNight: true } : {}) }) }),
@@ -89,14 +96,15 @@ export function DriverCallButtons({ pickupId, pickupRef, pickup, drivers, big }:
   const openText = async (vid: number, name: string, phone: string) => {
     setTexting({ id: vid, name, phone }); setTxtNote(null);
     const generic = driverTextPrefill(name, null);
-    if (pickup) { setTxtMsg((m) => m || driverTextPrefill(name, pickup)); return; }
+    if (pickup) { const pf = driverTextPrefill(name, pickup); setTxtPrefill(pf); setTxtMsg((m) => m || pf); return; }
+    setTxtPrefill(generic);
     setTxtMsg((m) => m || generic);
     try {
       const row = await qc.fetchQuery({
         queryKey: ['admin-pickup-single', pickupId], staleTime: 60_000,
         queryFn: async () => (await api<{ data: PickupLabelInput }>(`/api/pickup-instances/${pickupId}`)).data ?? null,
       });
-      if (row) setTxtMsg((m) => (!m || m === generic ? driverTextPrefill(name, row) : m));
+      if (row) { const pf = driverTextPrefill(name, row); setTxtPrefill(pf); setTxtMsg((m) => (!m || m === generic ? pf : m)); }
     } catch { /* keep "about your pickup" */ }
   };
   const list = drivers.filter((d) => d && d.volunteer_id != null);
@@ -113,10 +121,18 @@ export function DriverCallButtons({ pickupId, pickupRef, pickup, drivers, big }:
           <div key={vid} className={`flex flex-wrap items-center gap-x-2 gap-y-0.5 ${txt}`}>
             {d.phone ? (
               <a href={`tel:${telOf(d.phone)}`} data-call-btn={vid}
-                 onClick={(e) => { e.stopPropagation(); if (canCall && !start.isPending) start.mutate({ id: vid, name }); }}
+                 onClick={(e) => {
+                   e.stopPropagation();
+                   const now = Date.now();
+                   if (now - (callAt.current.get(vid) ?? 0) < CALL_LOCK_MS || (start.isPending && start.variables?.id === vid)) { e.preventDefault(); return; } // Dec 24: no double call
+                   callAt.current.set(vid, now); setCallingVid(vid);
+                   window.setTimeout(() => setCallingVid((v) => (v === vid ? null : v)), CALL_LOCK_MS);
+                   if (canCall && !start.isPending) start.mutate({ id: vid, name });
+                 }}
+                 aria-busy={callingVid === vid || (start.isPending && start.variables?.id === vid)}
                  title={`Call ${name} (${displayPhone(d.phone)}). The call is written in the call log.`}
                  className={`haptic inline-flex items-center gap-1 rounded-[9px] border border-forest/40 bg-paper px-2.5 ${big ? 'py-1.5' : 'py-1'} font-bold text-forest hover:bg-sage/60`}>
-                📞 Call driver ({name}){/* Nov 4 client: "nobody knows who Chaim is" — say who he is */}
+                {callingVid === vid || (start.isPending && start.variables?.id === vid) ? '📞 Calling…' : <>📞 Call driver ({name})</>}{/* Nov 4 client: "nobody knows who Chaim is" — say who he is */}
               </a>
             ) : (
               <span className="text-muted">{name}: no phone on file</span>
@@ -151,9 +167,10 @@ export function DriverCallButtons({ pickupId, pickupRef, pickup, drivers, big }:
           </div>
           <div className="flex gap-1.5">
             <input value={txtMsg} onChange={(e) => { setTxtMsg(e.target.value); setTxtNote(null); }}
-                   onKeyDown={(e) => { if (e.key === 'Enter' && txtMsg.trim() && !sendText.busy) void sendText.start(); }}
+                   onKeyDown={(e) => { if (e.key === 'Enter' && canSendTxt && !sendText.busy) void sendText.start(); }}
                    className="flex-1 min-w-0 rounded-[8px] border border-line bg-paper px-2 py-1 text-[12.5px]" />
-            <button type="button" data-text-send disabled={!txtMsg.trim() || sendText.busy} onClick={() => { void sendText.start(); }}
+            <button type="button" data-text-send disabled={!canSendTxt || sendText.busy} onClick={() => { if (canSendTxt) void sendText.start(); }}
+                    title={canSendTxt ? undefined : 'Type your message first'}
                     className="haptic rounded-[8px] bg-forest px-3 py-1 font-bold text-paper disabled:opacity-50">{sendText.busy ? 'Sending…' : 'Send'}</button>
           </div>
           {txtNote && <div className="font-semibold">{txtNote}</div>}

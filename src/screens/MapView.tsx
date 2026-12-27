@@ -80,7 +80,7 @@ async function getMyLocation(): Promise<[number, number]> {
 export function MapView() {
   const nav = useNavigate();
   // fgh103 (Aug 17): live-poll + focus-refetch — see PickupsFeed for reason.
-  const open = useQuery({ queryKey: ['open'], queryFn: volunteer.open, refetchInterval: 15_000, refetchOnWindowFocus: true, staleTime: 5_000 });
+  const open = useQuery({ queryKey: ['open'], queryFn: volunteer.open, refetchInterval: 30_000, refetchOnWindowFocus: true, staleTime: 5_000 }); // Dec 24 speed: 30 s (was 15), paused while hidden
   const mine = useQuery({ queryKey: ['mine'], queryFn: volunteer.mine, refetchOnWindowFocus: true, staleTime: 5_000 });
   const { take, busy } = useTakePickup();
   const [flash, setFlash] = useState<string[]>([]);

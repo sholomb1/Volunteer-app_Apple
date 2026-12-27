@@ -9,8 +9,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, adminCRUD } from './api';
 import { Button, cx, DateInput } from './design';
-import { nyToday } from './time-format';
-import { SubmittedByRow, submittedByError, submittedByValue, loadLastSubmittedBy, saveLastSubmittedBy, type SubmittedByState } from './submitted-by';
+import { nyToday, nyWallMs } from './time-format';
 
 export type RunPlace = 'lakewood' | 'fallsburg';
 export const RUN_PLACES: RunPlace[] = ['lakewood', 'fallsburg'];
@@ -68,7 +67,6 @@ export function RunPickupForm({ onDone, onClose }: { onDone: () => void; onClose
   const [time, setTime] = useState('17:00');
   const [from, setFrom] = useState(CENTER_ADDRESS);
   const [notes, setNotes] = useState('');
-  const [subBy, setSubBy] = useState<SubmittedByState>(() => loadLastSubmittedBy());
   const [err, setErr] = useState<string | null>(null);
   const [flash, setFlash] = useState<string | null>(null);
   const [clientRequestId] = useState(() => (globalThis.crypto as any)?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`);
@@ -77,10 +75,9 @@ export function RunPickupForm({ onDone, onClose }: { onDone: () => void; onClose
 
   const save = useMutation({
     mutationFn: async () => {
-      const by = new Date(`${date}T${time}:00`);
+      const by = new Date(nyWallMs(date, time)); // Dec 24 bug: New York time, not the phone's clock
       return adminCRUD.createPickup({
         clientRequestId,
-        submittedBy: submittedByValue(subBy) ?? '',
         pickupType: RUN_TYPE[place],
         scheduledDate: date,
         scheduledTime: `${time}:00`,
@@ -98,7 +95,6 @@ export function RunPickupForm({ onDone, onClose }: { onDone: () => void; onClose
     },
     onError: (e: any) => { lock.current = false; setErr(e?.message ?? 'Could not save. Please try again.'); },
     onSuccess: (res: any) => {
-      saveLastSubmittedBy(subBy);
       qc.invalidateQueries({ queryKey: ['pickups'] });
       const ab = res?.autoBroadcast ?? {};
       const L = RUN_PLACE_LABEL[place];
@@ -118,11 +114,9 @@ export function RunPickupForm({ onDone, onClose }: { onDone: () => void; onClose
   useEffect(() => { setErr(null); }, [place, what, date, time]);
   function submit() {
     if (lock.current || save.isPending || save.isSuccess) return;
-    const sbErr = submittedByError(subBy, true);
     if (!what.trim()) { setErr("Please write what's going (e.g. 4 boxes of food)."); return; }
     if (!date || !time) { setErr('Please pick the date and time it must be there by.'); return; }
-    if (new Date(`${date}T${time}:00`).getTime() <= Date.now()) { setErr('The "by" time has already passed.'); return; }
-    if (sbErr) { setErr(sbErr); return; }
+    if (nyWallMs(date, time) <= Date.now()) { setErr('The "by" time has already passed.'); return; }
     lock.current = true;
     save.mutate();
   }
@@ -172,10 +166,6 @@ export function RunPickupForm({ onDone, onClose }: { onDone: () => void; onClose
         <span className={label}>Notes for the driver — optional</span>
         <input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="e.g. Ask for Yossi at the back door" className={input} />
       </label>
-      <div className="col-span-2">
-        <span className={label}>Form submitted by <span className="text-clay">*</span></span>
-        <SubmittedByRow value={subBy} onChange={setSubBy} />
-      </div>
       {what.trim() && date && time && (
         <div className="col-span-2 rounded-[10px] bg-cream px-3 py-2 text-[12.5px] text-muted" data-run-preview>
           Drivers get: <span className="text-ink">"🚚 Run to {RUN_PLACE_LABEL[place]} by {byText(date, time)}: {what.trim()}{size ? ` (${size} load)` : ''} from the center (3 Regina). Reply 531 to take it."</span>

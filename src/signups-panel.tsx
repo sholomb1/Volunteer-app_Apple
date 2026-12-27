@@ -7,6 +7,7 @@
 import { Suspense, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, canWrite, getUser, isDispatcherLogin } from './api';
+import { summaryPart } from './office-summary'; // Dec 24 speed
 import { uiConfirm, uiNotify } from './ui-dialogs';
 import { fmtDay, fmtTimeEastern } from './time-format';
 import { callSummary } from './on-call'; // Oct 14 client (was to12h for the call hours)
@@ -29,7 +30,7 @@ const COUNT_KEY = ['volunteer-signups-count'];
 const LIST_KEY = ['volunteer-signups'];
 
 const pretty = (v: string) => v.replace(/[-_]/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
-const yesNo = (v: boolean | null) => (v === true ? 'Yes' : v === false ? 'No' : 'Not answered');
+const yesNo = (v: boolean | null) => (v === true ? 'Yes' : v === false ? 'No' : '');
 const CONTACT: Record<string, string> = { notification: 'App notification', push: 'App notification', text: 'Text', sms: 'Text', whatsapp: 'WhatsApp', call: 'Phone call', email: 'Email' };
 
 function fmtPhone(p: string | null) {
@@ -43,8 +44,7 @@ export function SignupsBadge() {
   const q = useQuery({
     queryKey: COUNT_KEY,
     enabled: !disp,
-    queryFn: () => api<{ data: { count: number } }>('/api/volunteer-signups/count'),
-    refetchInterval: 60_000,
+    queryFn: () => summaryPart<{ data: { count: number } }>('signups-count'), // Dec 24 speed: one office request; the office timer refreshes it (60 s)
     refetchOnWindowFocus: true,
   });
   const n = Number(q.data?.data?.count ?? 0);
@@ -162,11 +162,13 @@ function SignupCard({ r, writeOk, onDone }: { r: Signup; writeOk: boolean; onDon
         <div className="mt-2 inline-block rounded-full bg-sage/60 px-2.5 py-0.5 text-[12px] font-bold text-forest">Already in the Default text group</div>
       )}
 
+      {/* Dec 17 client (Yakov): show EVERY question in the same order every time (never hidden), so every
+          sign-up reads consistently; a blank one just shows nothing there (no "Not answered"). */}
       <dl className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1">
-        {answers.filter(([, v]) => v).map(([k, v]) => (
+        {answers.map(([k, v]) => (
           <div key={k} className="grid grid-cols-[150px_1fr] gap-2 text-[13px]">
             <dt className="font-bold text-muted">{k}</dt>
-            <dd className="text-ink">{v}</dd>
+            <dd className="text-ink">{v || ''}</dd>
           </div>
         ))}
       </dl>

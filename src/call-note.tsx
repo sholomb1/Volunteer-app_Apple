@@ -28,7 +28,7 @@ export function CallNoteBar({ phone, scId, onSaved, onClose, title }: { phone: s
     try {
       const r = await api<{ data: { outcome: string; savedTo: string; told?: boolean } }>('/api/dispatch/call-note', { method: 'POST',
         body: JSON.stringify({ phone, outcome, note: note.trim() || null, pickupId: pickupId || null, scId: scId ?? null }) });
-      setDone(`✓ ${r.data.outcome}${note.trim() ? ` — ${note.trim()}` : ''}${r.data.savedTo === 'driver' ? ' (in his call log)' : ''}${r.data.told ? '. The office was told, to update his settings.' : ''}`);
+      setDone(`✓ ${r.data.outcome}${note.trim() ? ` — ${note.trim()}` : ''}${r.data.savedTo === 'driver' ? ' (in their call log)' : ''}${r.data.told ? '. The office was told, to update their settings.' : ''}`);
       qc.invalidateQueries({ queryKey: ['pbx-calls'] });
       onSaved?.(r.data.outcome);
     } catch (e: any) { setErr(e?.body?.error || e?.message || "Couldn't save."); } finally { setBusy(false); }

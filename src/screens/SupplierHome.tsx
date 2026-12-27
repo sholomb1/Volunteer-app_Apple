@@ -69,7 +69,7 @@ const UNDO_MS = 5000;
 export function SupplierHome({ user, listOnly }: { user: AuthUser; listOnly?: boolean }) {
   const nav = useNavigate();
   const qc = useQueryClient();
-  const q = useQuery({ ...storePickupsQuery, refetchInterval: 30_000 });
+  const q = useQuery({ ...storePickupsQuery, refetchInterval: 30_000, refetchOnWindowFocus: true }); // Dec 24 speed: paused while hidden, fresh on return
   const office = useQuery({ queryKey: ['dm-office'], queryFn: dm.office });
   const [cancelErr, setCancelErr] = useState<string | null>(null);
   // Ids hidden from the lists: waiting out the Undo window, or cancel sent.
@@ -139,6 +139,33 @@ export function SupplierHome({ user, listOnly }: { user: AuthUser; listOnly?: bo
                       title="Zeh L'Zeh Office"
                       subtitle="Coordinator team" color="#2C5A3B" />
         </div>
+      </div>
+    );
+  }
+
+  // Dec 24 client: a store login not linked to any store saw an empty-looking home. Say so plainly.
+  // The API answers 404 + notLinked: true (older API: the same 404 with this error text).
+  const qErr = q.error as any;
+  const notLinked = !q.data && qErr?.status === 404
+    && (qErr?.body?.notLinked === true || /no store linked/i.test(String(qErr?.body?.error ?? '')));
+  if (notLinked) {
+    return (
+      <div className="min-h-screen pb-[90px]" data-store-not-linked>
+        <AppBar title="Zeh L'Zeh" leftMark="ז" altMark right={<Avatar initials={storeInitials(user.firstName || 'Store')} />} />
+        <main className="px-5">
+          <FadeUp>
+            <div className="mt-4 rounded-[20px] border border-amber/60 bg-amber-soft/50 p-5 text-center">
+              <div className="mx-auto mb-3 grid h-14 w-14 place-items-center rounded-2xl bg-paper text-[28px]">🏪</div>
+              <div className="font-display text-[20px] font-semibold leading-tight text-ink">Your login isn't connected to your store yet.</div>
+              <div className="mt-2 text-[16px] text-ink">Please call the office.</div>
+              <a href={OFFICE_TEL}
+                 className="haptic mt-5 flex min-h-[52px] w-full items-center justify-center gap-2 rounded-[14px] bg-forest px-4 text-[17px] font-bold text-paper">
+                <Phone size={20} /> Call the office
+              </a>
+              <div className="mt-2 text-[14px] text-muted">{OFFICE_PHONE}</div>
+            </div>
+          </FadeUp>
+        </main>
       </div>
     );
   }

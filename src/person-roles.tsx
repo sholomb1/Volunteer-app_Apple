@@ -44,7 +44,7 @@ export function usePersonRoles(enabled = true) {
 
 export function rolesOf(data: PersonRolesData | undefined, id: number | null | undefined): PersonRoles | null {
   if (!data || id == null) return null;
-  return data.roles[String(id)] ?? null;
+  return data.roles?.[String(id)] ?? null; // Nov 10: never crash on an odd reply
 }
 
 /** True = has this role (filter on the Drivers list). */
@@ -92,6 +92,41 @@ export function RoleFilter({ value, onChange, counts, showDispatcher }: {
         );
       })}
       {value && <button onClick={() => onChange(null)} className="haptic text-[11.5px] font-bold text-forest underline underline-offset-2 ml-1">Clear</button>}
+    </div>
+  );
+}
+
+/**
+ * Nov 10 Yakov ("add an option to TAGged drivers, should be able to use it all over"): tag chips above a
+ * driver pick list. A tap ticks every driver in the list with that tag; tapping again (all ticked) unticks them.
+ */
+export function TagPickRow({ drivers, selected, onChange }: {
+  drivers: Array<{ id: number }>; selected: Set<number>; onChange: (next: Set<number>) => void;
+}) {
+  const q = usePersonRoles();
+  const data = q.data?.data;
+  if (!data?.roles) return null;
+  const withTag = (k: RoleKey) => drivers.filter((d) => hasRole(rolesOf(data, d.id), k)).map((d) => d.id);
+  return (
+    <div className="flex flex-wrap items-center gap-1.5 px-3 py-2 border-b border-line bg-cream/40" data-testid="tag-pick">
+      <span className="text-[11px] font-extrabold uppercase tracking-[.05em] text-muted mr-0.5">Tick everyone tagged</span>
+      {ROLE_TAGS.map((t) => {
+        const ids = withTag(t.key);
+        if (!ids.length) return null;
+        const all = ids.every((id) => selected.has(id));
+        return (
+          <button key={t.key} type="button"
+                  onClick={() => { const next = new Set(selected); ids.forEach((id) => (all ? next.delete(id) : next.add(id))); onChange(next); }}
+                  className={cx('haptic text-[12px] font-bold px-2.5 py-1 rounded-full border inline-flex items-baseline gap-1.5',
+                    all ? 'bg-forest text-paper border-forest' : `${t.cls} border-line hover:brightness-95`)}>
+            <span>{all ? '✓ ' : ''}{t.icon} {t.label}</span>
+            <span className={cx('text-[10.5px] font-extrabold', all ? 'text-paper/85' : 'opacity-80')}>{ids.length}</span>
+          </button>
+        );
+      })}
+      {selected.size > 0 && (
+        <button type="button" onClick={() => onChange(new Set())} className="haptic text-[11.5px] font-bold text-forest underline underline-offset-2 ml-1">Untick all</button>
+      )}
     </div>
   );
 }

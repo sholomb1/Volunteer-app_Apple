@@ -125,7 +125,7 @@ export function SupplierProfile() {
       </div>
       <main className="px-5">
         {q.isLoading ? <p className="text-muted text-center py-10">Loading…</p> :
-         !profile ? <p className="text-clay text-center py-10">No supplier profile linked to this account.</p> :
+         !profile ? <p className="text-clay text-center py-10">No store profile linked to this account.</p> :
         <FadeUp>
           <Section title="Store">
             <Field id="sp-name" label="Store name"><input id="sp-name" value={name} onChange={(e) => setName(e.target.value)} className={inputCls} /></Field>
@@ -204,7 +204,7 @@ function ImagePicker({ url, alt, boxCls, empty, onFile, onRemove, removeText }: 
   return (
     <div className="flex items-center gap-3">
       {url
-        ? <img src={url} alt={alt} className={cx(boxCls, 'rounded-[12px] object-cover border border-line bg-paper')} />
+        ? <img loading="lazy" src={url} alt={alt} className={cx(boxCls, 'rounded-[12px] object-cover border border-line bg-paper')} />
         : <div className={cx(boxCls, 'rounded-[12px] border border-dashed border-line-2 grid place-items-center text-[14px] font-bold text-muted text-center px-1')}>{empty}</div>}
       <div className="flex flex-col gap-1.5">
         <label className="haptic cursor-pointer min-h-[44px] grid place-items-center rounded-[10px] border-[1.4px] border-line-2 bg-paper px-4 text-[15px] font-bold text-forest text-center">

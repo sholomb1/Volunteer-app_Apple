@@ -34,7 +34,7 @@ export function niceName(s: string | null | undefined): string {
 /** first name + last initial: "Moshe A." */
 export function shortName(first?: string | null, last?: string | null): string {
   const f = niceName(first), l = niceName(last);
-  return l ? `${f} ${l.charAt(0)}.`.trim() : f;
+  return `${f} ${l}`.trim(); // Dec 10 client (review #10): full last names everywhere — never "Yermia H.".
 }
 function initials(name: string) {
   const p = name.replace(/[^\p{L}\s]/gu, ' ').trim().split(/\s+/).filter(Boolean);
@@ -67,8 +67,8 @@ function Tags({ p }: { p: PickPerson }) {
 /** why this person can't get calls (null = he can) */
 function whyNot(p: PickPerson, forCalls: boolean): string | null {
   if (!forCalls) return null;
-  if (p.noCalls) return `${p.name} turned off "Gets dispatch calls", so calls can't go to him. He can turn it back on in his settings.`;
-  if (p.noCell) return `${p.name} has no cell number on file, so calls can't go to him. Add it on the Roster first.`;
+  if (p.noCalls) return `${p.name} turned off "Gets dispatch calls", so calls can't go to them. It can be turned back on in their settings.`;
+  if (p.noCell) return `${p.name} has no cell number on file, so calls can't go to them. Add it on the Roster first.`;
   return null;
 }
 

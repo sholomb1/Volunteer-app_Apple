@@ -61,6 +61,22 @@ async function ensureLocationPermission(): Promise<string> {
   return (await Geolocation.requestPermissions()).location;
 }
 
+/**
+ * Dec 24 owner: one reading of where the phone is, for "Closest first" on the Open list.
+ * Stays on the phone (nothing is sent to the server). ask=true only when the driver taps
+ * "Closest first"; ask=false (the saved choice on opening the page) never shows a prompt.
+ */
+export async function phonePositionOnce(ask: boolean): Promise<{ lat: number; lng: number } | null> {
+  try {
+    const st = ask ? await ensureLocationPermission() : (await Geolocation.checkPermissions()).location;
+    if (st !== 'granted') return null;
+    const p = await Geolocation.getCurrentPosition({ enableHighAccuracy: false, maximumAge: 5 * 60_000, timeout: 10_000 });
+    return { lat: p.coords.latitude, lng: p.coords.longitude };
+  } catch {
+    return null;
+  }
+}
+
 /** Manual one-shot — surfaces every failure so the user can see it. */
 export async function reportNow(): Promise<{ ok: true } | { ok: false; error: string }> {
   try {

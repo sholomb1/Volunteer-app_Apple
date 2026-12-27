@@ -9,6 +9,9 @@
  */
 import { precacheAndRoute, cleanupOutdatedCaches } from 'workbox-precaching';
 import { clientsClaim } from 'workbox-core';
+import { registerRoute } from 'workbox-routing';
+import { CacheFirst } from 'workbox-strategies';
+import { ExpirationPlugin } from 'workbox-expiration';
 
 declare const self: ServiceWorkerGlobalScope & {
   __WB_MANIFEST: Array<{ url: string; revision: string | null }>;
@@ -18,6 +21,15 @@ self.skipWaiting();
 clientsClaim();
 cleanupOutdatedCaches();
 precacheAndRoute(self.__WB_MANIFEST);
+
+// Dec 24 speed: the pre-download is only what the driver app, store login and kiosk need
+// (vite.config.ts precachePlan). Office screens and pictures load when first opened and are
+// kept here (file names change with every build, so a kept copy is never stale).
+registerRoute(
+  ({ request, url, sameOrigin }) => sameOrigin && request.method === 'GET'
+    && /\/assets\/[^/]+\.(?:js|css|woff2?)$/.test(url.pathname),
+  new CacheFirst({ cacheName: 'zlz-assets', plugins: [new ExpirationPlugin({ maxEntries: 200, purgeOnQuotaError: true })] }),
+);
 
 // One-time hard purge for the 2026-07-06 broadcast/address rollout.
 // Old service-worker versions were holding onto the pre-rollout assets and

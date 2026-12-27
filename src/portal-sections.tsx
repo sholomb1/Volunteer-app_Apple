@@ -6,10 +6,10 @@
  * All endpoints already existed in the volunteer-portal API — these panels
  * are pure UI wrappers around them, themed to the rescue-app design.
  */
-import { storeFillAddress, moveHighlight, enterPickIndex } from './store-autofill'; // Oct 16 client
+import { storeFillAddress, moveHighlight } from './store-autofill'; // Oct 16 client
 import { streetKey, oneStoreAtAddress } from './store-by-address'; // Oct 30 client: no store + a saved store's address
-import { uiConfirm } from './ui-dialogs';
-import { usePersonRoles, rolesOf, RoleTags, RoleFilter, HelpsWithRow, hasRole, ROLE_TAGS, type RoleKey, type PersonRolesData } from './person-roles'; // Oct 29 client: roles
+import { uiConfirm, uiNotify } from './ui-dialogs';
+import { usePersonRoles, rolesOf, RoleTags, RoleFilter, HelpsWithRow, hasRole, ROLE_TAGS, TagPickRow, type RoleKey, type PersonRolesData } from './person-roles'; // Oct 29 client: roles
 import { useFoodCheckSetting, FoodCheckBox, contactNoticePreview } from './food-check'; // Oct 13 client
 import { useSteadyStoreReminder, SteadyStoreReminderBox } from './store-reminder'; // Nov 5 client: reminder to the store, per steady
 import { SteadyOpenBox } from './steady-open'; // Nov 6 Yakov: usual driver off — open for others
@@ -20,8 +20,11 @@ import { MessageTemplatesCard } from './message-templates-card';
 import { StorePostFormCard } from './store-post-form-card'; // Oct 14 client
 import { PrintLogCard } from './kiosk/print-log-card'; // Oct 31 client: label print log
 import { CenterPunchPanel } from './center-punch-office'; // Nov 4 Yakov: center help punch in / out
-import { openRingMeAt } from './office-phone'; // Nov 2 client: which phone rings for my Call buttons
+import { openRingMeAt, callNumber } from './office-phone'; // Nov 2 client: which phone rings for my Call buttons
 import { TextButton } from './office-texts';
+import { PastAnnouncements } from './past-announcements'; // Nov 12 client
+import { AskAddressButton, isFullAddress } from './address-ask'; // Nov 23 client: 📬 Ask for address
+import { VolunteerListDownloads } from './volunteer-lists'; // Nov 17 Yakov: mailing labels + phone list
 import { EmailButton } from './new-email'; // Nov 3 client
 import { GoogleSignInSettingsCard } from './google-signin'; // Oct 31 client: Sign in with Google
 import { AsanaSettingsPanel, AsanaPersonTab } from './asana-panel'; // Nov 3 client: Asana (volunteer coordinator)
@@ -30,7 +33,7 @@ import { VoiceCallsPanel } from './voice-calls-panel'; // Oct 19 client: 📞 Ph
 import { DriverOverview } from './profiles';
 // Oct 11 client: store profile — Overview (At a glance, stats, drivers, schedule, texts) + Pickup history.
 import { StoreProfileOverview, StorePickupHistory } from './store-profile';
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useCallback, useRef, useState } from 'react';
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus, X, Pencil, Trash2, Check } from 'lucide-react';
 import { adminCRUD, api, canWrite, canOfficeOnly, getUser, jewishCalendar, shifts as shiftsApi, volunteerGroups, testBroadcasts, waBridge, waThreads, whatsappAdmin, type HebcalBlock, type VolunteerGroup, type TestBroadcastRow, type WaThreadRow } from './api';
@@ -41,7 +44,7 @@ import { adminCRUD, api, canWrite, canOfficeOnly, getUser, jewishCalendar, shift
 function isReadOnly(): boolean { return !canWrite(getUser()?.role); }
 // Oct 21 client (Yakov): office-only buttons (delete driver/store, steady schedules, templates, text groups) — hidden for dispatchers.
 function isOfficeOnly(): boolean { return canOfficeOnly(getUser()?.role); }
-import { fmtTime, fmtDateTimeEastern, fmtTimeEastern, fmtDay, nyToday } from './time-format';
+import { fmtTime, fmtDateTimeEastern, fmtTimeEastern, fmtDay, nyToday, nyWallMs, nyWallAt, nyDayOf, nyHmOf, nyHourOf, nyInputToIso, nyTodayLocal } from './time-format';
 import { smsReasonText, textedText } from './sms-reason';
 import { Button, cx, SearchBar, DateInput, to12h } from './design';
 import { DriverQueueHoursCard } from './texting-rules'; // Oct 14 client: driver queue window setting
@@ -61,6 +64,8 @@ import { RunPickupForm, RunPlacesCard } from './runs'; // Oct 30 client: 🚚 Ru
 import { isDispatcherLogin } from './api'; // Oct 22 client: dispatcher view
 import { DriverMessagesTab } from './driver-messages-tab'; // Oct 22 client: dispatcher driver popup → Messages
 import { useNightSend, ScheduledTexts, personalSched, refreshScheduled, OfficeScheduledRow, OfficeScheduledList } from './late-night'; // Oct 23 client: late-night prompt
+import { SendHowBox, QuietNote, sentLine, DEFAULT_SEND_CHOICE, type SendChoice } from './send-how';
+import { MessageTaskButton, useTaskLinks, takePendingThread } from './task-from-message'; // Dec 10 client: Move to To-Do // Nov 9 client: announcements by text / WhatsApp / app
 // Oct 8 client: deliveries start at the office.
 const OFFICE_ADDRESS = '3 Regina Road, Airmont, NY';
 import { downloadNeededCalendar } from './emails-panel';
@@ -75,7 +80,7 @@ import { tidyPlaceName } from './pickup-label';
 import { dayAt, displayPhone, msgWhen, personFull, shortAddress, shortAddressOf, timeAt, whenAt, whenText } from './display'; // Oct 23 client: same style everywhere
 import { Name, Phone as PhoneLink, StatusPill } from './display-ui';
 import { cardNames, coverageColor, coverageLabel, dayHeader, driversShort, groupByDay, isDropOffRow, needCount, shortTime, startDay, stepDay, visibleDays, type CalColor } from './steady-calendar';
-import { broadcast, kioskDevice, kioskSettings, portalReload, smsInbox, smsThreads, smsDispatchers, adminDispatchers, dispatchers, centerHelpPeople, upcomingSms, dropSchedule, nextThankYou, shabbosStatus, type NotificationType, type SmsThreadRow, type MsgChannel, type SmsDispatcher, type AdminDispatcher, type DispatcherRosterRow, type DispatcherCandidate, type CenterHelpPersonRow, type DispatcherShiftInfo, type UpcomingDropInfo, type LaterTodayGroup } from './api';
+import { broadcast, kioskDevice, kioskSettings, portalReload, smsInbox, smsThreads, smsDispatchers, adminDispatchers, dispatchers, centerHelpPeople, upcomingSms, dropSchedule, nextThankYou, shabbosStatus, type NotificationType, type SmsThreadRow, type SmsThreadMessage, type MsgChannel, type SmsDispatcher, type AdminDispatcher, type DispatcherRosterRow, type DispatcherCandidate, type CenterHelpPersonRow, type DispatcherShiftInfo, type UpcomingDropInfo, type LaterTodayGroup } from './api';
 import { useNavigate } from 'react-router-dom';
 import { readCoordNav, patchCoordNav } from './nav-state';
 import { Send, Megaphone, Bell, MessageSquare, Phone } from 'lucide-react';
@@ -86,7 +91,7 @@ import { ChangeHistoryTab } from './change-history'; // Oct 16 client: who chang
 import { ShiftsWeekCalendar, ShiftsViewToggle, readShiftsView, type ShiftsView } from './shifts-calendar'; // Oct 13 client: shifts week calendar
 import { ShiftsOfficeTools, askCancelShift, cancelShift } from './shifts-tools';
 import { CenterHelpSchedule } from './center-help-schedule'; // Oct 16 client: Center Help calendar + Weekly template, same as the dispatcher // Oct 14 client: Weekly template + Clean up… + series cancel choice
-import { SubmittedByRow, type SubmittedByState, parseSubmittedBy, submittedByValue, submittedByError, submittedByLabel, loadLastSubmittedBy, saveLastSubmittedBy } from './submitted-by'; // Oct 12 client
+import { SubmittedByRow, type SubmittedByState, parseSubmittedBy, submittedByLabel, loadLastSubmittedBy } from './submitted-by'; // Oct 12 client
 import { ExtraContactsEditor, readExtraContacts, extraContactsPayload, type ExtraContact } from './extra-contacts'; // Oct 12 client
 import { PhoneListEditor, phonesStateFrom, phonesPayload, phonesError, callNumberOf, phonesLine, fmtPhone, type PhonesState } from './phone-list'; // Oct 14 client: more than one number
 import { useMissingFields, FieldError, MISSING_RING } from './missing-fields'; // Oct 29 client: say exactly which fields are missing
@@ -95,7 +100,8 @@ import { DispatcherSettingsBox, DispatcherTextsEditor } from './dispatcher-prefs
 // =============================== Field helpers ==============================
 
 // Oct 29 client: `name` marks the field for "scroll to the first missing one"; `error` = red border + red line.
-function Field({ label, children, full, name, error, hint }: { label: string; children: React.ReactNode; full?: boolean; name?: string; error?: string; hint?: string }) {
+function Field({ label, children, full, name, error, hint }: { label: React.ReactNode; // Dec 25 Yakov: may hold a small tag
+ children: React.ReactNode; full?: boolean; name?: string; error?: string; hint?: string }) {
   return (
     <label data-field={name} className={cx('block', full && 'col-span-2')}>
       <span className={cx('text-[10.5px] font-extrabold uppercase tracking-[.05em]', error ? 'text-clay' : 'text-muted')}>{label}</span>
@@ -108,6 +114,63 @@ function Field({ label, children, full, name, error, hint }: { label: string; ch
 const inputCls = 'w-full rounded-[10px] border-[1.4px] border-line-2 bg-paper px-3 py-2.5 text-[13.5px] focus:border-forest focus:ring-2 focus:ring-forest/15 outline-none';
 
 // =============================== Modal ======================================
+
+// Dec 2 client (Bites Cafe): "pause this until a certain date" — ⏸ On hold until a date.
+function holdDateText(ymd: string): string {
+  const [y, m, d] = ymd.split('-').map(Number);
+  return new Date(y, (m || 1) - 1, d || 1).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+}
+function SteadyHoldModal({ row, onClose, onDone }: { row: any; onClose: () => void; onDone: () => void }) {
+  const ymd = (dt: Date) => `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const tomorrow = new Date(today); tomorrow.setDate(today.getDate() + 1);
+  const inTwoMonths = new Date(today); inTwoMonths.setMonth(today.getMonth() + 2);
+  const maxDay = new Date(today); maxDay.setDate(today.getDate() + 366);
+  const [until, setUntil] = useState<string>(ymd(inTwoMonths));
+  const [err, setErr] = useState<string | null>(null);
+  const save = useMutation({
+    mutationFn: () => api<{ data: { until: string; cancelled: number } }>(`/api/steady-pickups/${row.id}/hold`, { method: 'POST', body: JSON.stringify({ until }) }),
+    onSuccess: (r) => {
+      const n = r?.data?.cancelled ?? 0;
+      uiNotify(`${row.name || 'Steady pickup'} is on hold until ${holdDateText(until)}.${n ? ` ${n} day${n === 1 ? '' : 's'} cancelled.` : ''}`, 'ok');
+      onDone();
+    },
+    onError: (e: any) => setErr(e?.message ?? 'Could not save.'),
+  });
+  return (
+    <Modal title={`⏸ Put ${row.name || 'this steady pickup'} on hold`} onClose={onClose}>
+      <div className="space-y-3 text-[13px]">
+        <label className="block">
+          <span className="block text-[11px] font-extrabold uppercase tracking-[.05em] text-muted mb-1">Starts again on</span>
+          <input type="date" value={until} min={ymd(tomorrow)} max={ymd(maxDay)} onChange={(e) => { setUntil(e.target.value); setErr(null); }}
+                 className="w-full border border-line rounded-[10px] px-3 py-2 bg-paper text-[14px]" />
+        </label>
+        <div className="flex flex-wrap gap-1.5">
+          {[1, 2, 3].map((mo) => {
+            const d = new Date(today); d.setMonth(today.getMonth() + mo);
+            return <button key={mo} type="button" onClick={() => setUntil(ymd(d))}
+                           className={cx('haptic px-3 py-1 rounded-full border text-[12px] font-bold', until === ymd(d) ? 'bg-forest text-paper border-forest' : 'border-line bg-paper text-ink')}>
+                     {mo} month{mo === 1 ? '' : 's'}</button>;
+          })}
+        </div>
+        <ul className="list-disc pl-5 text-muted space-y-1">
+          <li>No pickups until {until ? holdDateText(until) : '…'}. The days already planned before then are cancelled, also the ones with the usual driver on them.</li>
+          <li>No texts are sent about this. Let the store and the usual driver know yourself.</li>
+          <li>On {until ? holdDateText(until) : 'that day'} it starts again by itself, with the same days, time and drivers.</li>
+          <li>To start it earlier, tap <b>Resume</b> on it.</li>
+        </ul>
+        {err && <div className="text-clay font-bold">{err}</div>}
+        <div className="flex justify-end gap-2 pt-1">
+          <button onClick={onClose} className="haptic text-[12.5px] font-bold text-muted px-3 py-1.5">Cancel</button>
+          <button onClick={() => save.mutate()} disabled={!until || save.isPending}
+                  className="haptic bg-forest text-paper text-[12.5px] font-bold px-4 py-1.5 rounded-full disabled:opacity-50">
+            {save.isPending ? 'Saving…' : 'Put on hold'}
+          </button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
 
 function Modal({ title, onClose, children, wide }: { title: string; onClose: () => void; children: React.ReactNode; wide?: boolean }) {
   // z-index must clear Leaflet's panes (200–700) and control container (~800)
@@ -254,7 +317,7 @@ export function SuppliersPanel({ rows, refetch, openId, onOpenConsumed }: { rows
       )}
       {viewModal}
       <div className="relative">
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search suppliers — name, contact, phone, address, notes…"
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search stores — name, contact, phone, address, notes…"
                className="w-full rounded-[12px] border border-line bg-paper pl-9 pr-9 py-2.5 text-[14px] outline-none focus:border-forest" />
         <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted">🔍</span>
         {q && <button onClick={() => setQ('')} title="Clear search" className="absolute right-2 top-1/2 -translate-y-1/2 haptic grid h-6 w-6 place-items-center rounded-full text-muted hover:bg-cream">✕</button>}
@@ -272,7 +335,7 @@ export function SuppliersPanel({ rows, refetch, openId, onOpenConsumed }: { rows
           )}
           <button onClick={() => setSleepingOpen(true)} title="Stores that gave before but not lately — give them a call" data-open-sleeping
                   className="haptic rounded-[10px] border border-line bg-paper px-3 py-1.5 text-[12.5px] font-bold text-ink hover:border-forest">😴 Sleeping stores</button>
-          {!isReadOnly() && <Button size="sm" variant="forest" icon={<Plus size={14} />} onClick={() => setEditing('new')}>New supplier</Button>}
+          {!isReadOnly() && <Button size="sm" variant="forest" icon={<Plus size={14} />} onClick={() => setEditing('new')}>New store</Button>}
         </div>
       </div>
       <div className="space-y-2">
@@ -536,6 +599,47 @@ export function VolunteersPanel({ rows, refetch, openId, onOpenConsumed }: { row
   const rolesQ = usePersonRoles();
   const roleData = rolesQ.data?.data;
   const [roleFilter, setRoleFilter] = useState<RoleKey | null>(null);
+  // Nov 23 Yakov: "print only drivers who did, for example, 4 last month" — min pickups in a period.
+  const [minDone, setMinDone] = useState<number>(0);
+  const [noAddr, setNoAddr] = useState(false); // Nov 23 client: only drivers missing a full mailing address
+  // Dec 8 client (recruiter reports): default the last 4 weeks; any period (custom dates, all time);
+  // "at least" or "fewer than"; fair for new volunteers (target only counts the days since they joined).
+  const [donePeriod, setDonePeriod] = useState<DonePeriod>('28');
+  const [doneFrom, setDoneFrom] = useState(''); const [doneTo, setDoneTo] = useState('');
+  const [doneMode, setDoneMode] = useState<'atLeast' | 'fewer'>('atLeast');
+  const [doneFair, setDoneFair] = useState(true);
+  const doneRange = useMemo(() => periodRange(donePeriod, doneFrom, doneTo), [donePeriod, doneFrom, doneTo]);
+  const fairOn = doneFair && donePeriod !== 'all';
+  const [showCounts, setShowCounts] = useState(false);
+  const doneQ = useQuery({
+    queryKey: ['vol-pickup-counts', doneRange.from, doneRange.to], enabled: minDone > 0 || showCounts, staleTime: 60_000,
+    queryFn: () => api<{ data: Record<string, number> }>(`/api/volunteers/pickup-counts?from=${doneRange.from}&to=${doneRange.to}`),
+  });
+  const doneMap = doneQ.data?.data ?? null;
+  // Dec 9 client: miles for the same period (from the pickup to the center), for the newsletter.
+  const [showMiles, setShowMiles] = useState(false);
+  const milesQ = useQuery({
+    queryKey: ['vol-pickup-miles', doneRange.from, doneRange.to], enabled: showMiles, staleTime: 60_000,
+    queryFn: () => api<{ data: { byVolunteer: Record<string, { miles: number; trips: number; withMiles: number }>; total: number } }>(`/api/volunteers/pickup-miles?from=${doneRange.from}&to=${doneRange.to}`),
+  });
+  const milesMap = showMiles ? milesQ.data?.data?.byVolunteer ?? null : null;
+  /** This person's target in the period (null = not signed up yet by the period's end). */
+  const targetFor = useCallback((v: any): number | null => {
+    const joined = joinedYmd(v);
+    if (joined && joined > doneRange.to) return null;
+    if (!fairOn || !joined || joined <= doneRange.from) return minDone;
+    const all = dayDiff(doneRange.from, doneRange.to) + 1;
+    const active = dayDiff(joined, doneRange.to) + 1;
+    return Math.max(1, Math.ceil(minDone * active / all));
+  }, [fairOn, minDone, doneRange.from, doneRange.to]);
+  const doneStatus = useCallback((v: any): { target: number; n: number; key: 'meets' | 'close' | 'below'; isNew: boolean } | null => {
+    if (!doneMap || minDone <= 0) return null;
+    const t = targetFor(v); if (t == null) return null;
+    const n = doneMap[String(v.id)] ?? 0;
+    const j = joinedYmd(v);
+    return { target: t, n, key: n >= t ? 'meets' : n === t - 1 ? 'close' : 'below', isNew: !!(fairOn && j && j > doneRange.from) };
+  }, [doneMap, minDone, targetFor, fairOn, doneRange.from]);
+  // Dec 3 Yakov Taub: "a report of all drivers with the number of pickups they did in the last three months".
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [exporting, setExporting] = useState(false);
   // tier3 Aug 23 — replace blocking alert() for export failures with a
@@ -602,20 +706,43 @@ export function VolunteersPanel({ rows, refetch, openId, onOpenConsumed }: { row
 
   // Client-side filter + sort. Server-side would be more scalable but keeps
   // the initial list query stable; office roster is a few hundred rows tops.
+  // Nov 10 Yakov ("Still seeing archived drivers"): archived (past_archived) drivers are hidden — always for
+  // dispatchers; for the office unless "Show archived" is on or the Archived status chip is picked.
+  const isArchived = (v: any) => String(v.status ?? '').toLowerCase() === 'past_archived';
+  const archivedCount = useMemo(() => rows.filter(isArchived).length, [rows]);
+  const [showArchived, setShowArchived] = useState(false);
+  // Nov 23 client: "select all people who need address fixes" (not archived, no full address)
+  const missingAddr = useMemo(() => rows.filter((v: any) => !isArchived(v) && !isFullAddress(v.homeAddress ?? v.home_address)), [rows]);
   const view = useMemo(() => {
     let out = rows;
+    if ((disp || !showArchived) && !statusFilter.has('past_archived' as AppStatus)) out = out.filter((v: any) => !isArchived(v));
     if (statusFilter.size > 0) out = out.filter((v) => statusFilter.has(String(v.status ?? v.applicationStatus ?? 'new').toLowerCase() as AppStatus));
     if (roleFilter) out = out.filter((v: any) => hasRole(rolesOf(roleData, Number(v.id)), roleFilter)); // Oct 29 client
+    if (minDone > 0 && doneMap) out = out.filter((v: any) => { // Nov 23 Yakov; Dec 8 client: fewer than + fair targets
+      const st = doneStatus(v); if (!st) return false;
+      return doneMode === 'atLeast' ? st.n >= st.target : st.n < st.target;
+    });
+    // Dec 16 client (Yakov): the pickup report is for people who actually do pickups - when checking
+    // pickups (a pickup-count filter or Show pickups), only "On the fly" or "Steady" show;
+    // center-only / dispatcher-only / no-pickup-role people are hidden.
+    if ((minDone > 0 || showCounts) && roleData) out = out.filter((v: any) => {
+      const r = rolesOf(roleData, Number(v.id));
+      return hasRole(r, 'fly') || hasRole(r, 'steady');
+    });
+    if (noAddr) out = out.filter((v: any) => !isFullAddress(v.homeAddress ?? v.home_address)); // Nov 23 client
     const needle = q.trim().toLowerCase();
     if (needle) out = out.filter((v: any) => [v.firstName, v.lastName, v.unitNumber, v.phonePrimary, v.email, v.homeAddress, v.locationArea, v.status]
       .filter((x) => x != null).join(' ').toLowerCase().includes(needle));
     const submittedMs = (v: any) => new Date(v.intakeReceivedAt ?? v.intakeDate ?? 0).getTime() || 0;
     return [...out].sort((a: any, b: any) => {
+      // Dec 3 Yakov Taub: with "Show pickups" on, most pickups first.
+      if (showCounts && doneMap) { const d = (doneMap[String(b.id)] ?? 0) - (doneMap[String(a.id)] ?? 0); if (d) return d; }
+      if (milesMap) { const d = (milesMap[String(b.id)]?.miles ?? 0) - (milesMap[String(a.id)]?.miles ?? 0); if (d) return d; } // Dec 9 client: most miles first
       if (sort === 'name') return (a.lastName ?? '').localeCompare(b.lastName ?? '');
       const cmp = submittedMs(b) - submittedMs(a);
       return sort === 'submitted_asc' ? -cmp : cmp;
     });
-  }, [rows, statusFilter, sort, q, roleFilter, roleData]);
+  }, [rows, statusFilter, sort, q, roleFilter, roleData, showArchived, disp, minDone, doneMap, noAddr, showCounts, doneStatus, doneMode, milesMap]);
   const roleCounts = useMemo(() => {
     const acc: Partial<Record<RoleKey, number>> = {};
     for (const v of rows) {
@@ -641,7 +768,7 @@ export function VolunteersPanel({ rows, refetch, openId, onOpenConsumed }: { row
     try {
       const body: any = mode === 'selected'
         ? { ids: Array.from(selected), format }
-        : { ids: 'all' as const, applicationStatus: Array.from(statusFilter).join(',') || undefined, format };
+        : { ids: 'all' as const, applicationStatus: Array.from(statusFilter).join(',') || undefined, includeArchived: showArchived, format };
       await adminCRUD.exportVolunteers(body);
     } catch (e: any) {
       setFlash({ tone: 'err', msg: 'Export failed: ' + (e?.message || 'unknown error') });
@@ -666,7 +793,12 @@ export function VolunteersPanel({ rows, refetch, openId, onOpenConsumed }: { row
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <div className="text-[11px] font-extrabold uppercase tracking-[.05em] text-muted">
           {view.length} {view.length === 1 ? 'driver' : 'drivers'}
-          {(statusFilter.size > 0 || roleFilter) && ` (filtered from ${rows.length})`}
+          {(statusFilter.size > 0 || roleFilter || minDone > 0 || noAddr) && ` (filtered from ${rows.length})`}
+          {!disp && archivedCount > 0 && (
+            <button type="button" onClick={() => setShowArchived((x) => !x)} className="ml-2 normal-case tracking-normal font-bold text-forest underline">
+              {showArchived ? 'Hide archived' : `Show archived (${archivedCount})`}
+            </button>
+          )}
         </div>
         <div className="flex items-center gap-2 flex-wrap">
           {!disp && <select value={sort} onChange={(e) => setSort(e.target.value as any)}
@@ -683,6 +815,90 @@ export function VolunteersPanel({ rows, refetch, openId, onOpenConsumed }: { row
       {roleData && <div className="rounded-[12px] border border-line bg-paper px-3 py-2">
         <RoleFilter value={roleFilter} onChange={setRoleFilter} counts={roleCounts} showDispatcher={roleData.canDispatcher} />
       </div>}
+      {/* Nov 23 Yakov: drivers who did N+ pickups in a period; then Tick all / Mailing labels / Phone list */}
+      {!disp && (
+        <div className="flex flex-wrap items-center gap-2 rounded-[12px] border border-line bg-paper px-3 py-2 text-[12.5px]" data-testid="min-done-filter">
+          <select value={doneMode} onChange={(e) => setDoneMode(e.target.value as any)} data-done-mode
+                  className="border border-line rounded-[8px] px-2 py-1 bg-paper font-bold text-ink">
+            <option value="atLeast">Did at least</option>
+            <option value="fewer">Did fewer than</option>
+          </select>
+          <input type="number" min={0} max={999} inputMode="numeric" value={minDone || ''} placeholder="any" data-done-n
+                 onChange={(e) => setMinDone(Math.max(0, Math.min(999, Math.floor(Number(e.target.value) || 0))))}
+                 className={cx('w-[64px] border rounded-[8px] px-2 py-1 font-bold', minDone > 0 ? 'border-forest bg-sage text-forest' : 'border-line bg-paper')} />
+          <span className="font-bold text-ink">pickups</span>
+          <select value={donePeriod} onChange={(e) => setDonePeriod(e.target.value as DonePeriod)} data-done-period className="border border-line rounded-[8px] px-2 py-1 bg-paper font-bold">
+            <option value="28">last 4 weeks</option>
+            <option value="last_month">last month ({periodRange('last_month').label})</option>
+            <option value="this_month">this month ({periodRange('this_month').label})</option>
+            <option value="30">last 30 days</option>
+            <option value="90">last 90 days (3 months)</option>
+            <option value="all">all time</option>
+            <option value="custom">pick dates…</option>
+          </select>
+          {donePeriod === 'custom' && (
+            <span className="inline-flex items-center gap-1">
+              <input type="date" value={doneFrom} max={doneTo || undefined} onChange={(e) => setDoneFrom(e.target.value)} className="border border-line rounded-[8px] px-1.5 py-1 bg-paper" />
+              <span className="text-muted">to</span>
+              <input type="date" value={doneTo} min={doneFrom || undefined} onChange={(e) => setDoneTo(e.target.value)} className="border border-line rounded-[8px] px-1.5 py-1 bg-paper" />
+            </span>
+          )}
+          {minDone > 0 && donePeriod !== 'all' && (
+            <label className="inline-flex items-center gap-1 text-[12px] font-semibold text-ink" title="A volunteer who joined during this period only needs their share: for example 4 in 4 weeks, joined 2 weeks ago = 2.">
+              <input type="checkbox" checked={doneFair} onChange={(e) => setDoneFair(e.target.checked)} className="h-4 w-4 accent-forest" />
+              Fair for new volunteers
+            </label>
+          )}
+          {/* Dec 3 Yakov Taub: see how many pickups each driver did, most first, and download the list. */}
+          <button onClick={() => setShowCounts((x) => !x)} data-show-pickups
+                  className={cx('haptic text-[12px] font-bold px-2.5 py-1 rounded-full border', showCounts ? 'bg-forest text-paper border-forest' : 'bg-paper text-ink border-line hover:bg-cream')}>
+            🔢 Show pickups
+          </button>
+          {/* Dec 9 client: miles for the period (pickup -> center) */}
+          <button onClick={() => setShowMiles((x) => !x)} data-show-miles
+                  className={cx('haptic text-[12px] font-bold px-2.5 py-1 rounded-full border', showMiles ? 'bg-forest text-paper border-forest' : 'bg-paper text-ink border-line hover:bg-cream')}>
+            🚗 Show miles
+          </button>
+          {showMiles && milesQ.data && (
+            <span className="text-[12px] font-bold text-forest" data-miles-total
+                  title="Miles from each pickup to the center (3 Regina Road), for done pickups in this period. Kiosk drop-offs with no pickup have no miles.">
+              Total {Math.round(milesQ.data.data.total).toLocaleString()} miles ({doneRange.label})
+            </span>
+          )}
+          {showMiles && milesQ.isLoading && <span className="text-muted">Adding up miles…</span>}
+          {((showCounts && doneMap) || milesMap) && view.length > 0 && (
+            <button onClick={() => {
+                      const q = (x: unknown) => `"${String(x ?? '').replace(/"/g, '""')}"`;
+                      const withT = minDone > 0; // Dec 8 client: joined, target and meets / close / below
+                      const withM = !!milesMap; // Dec 9 client: miles column
+                      const lines = [`Driver,Driver number,Joined,Pickups (${doneRange.from} to ${doneRange.to})${withT ? ',Target,Status' : ''}${withM ? ',Miles (pickup to center)' : ''}`,
+                        ...view.map((v: any) => { const st = doneStatus(v);
+                          return [q(`${v.firstName ?? ''} ${v.lastName ?? ''}`.trim()), v.unitNumber ?? '', joinedYmd(v) ?? '', doneMap ? doneMap[String(v.id)] ?? 0 : '',
+                            ...(withT ? [st?.target ?? '', st ? DONE_WORD[st.key] + (st.isNew ? ' (new)' : '') : ''] : []),
+                            ...(withM ? [milesMap![String(v.id)]?.miles ?? 0] : [])].join(','); })];
+                      const a = document.createElement('a');
+                      a.href = URL.createObjectURL(new Blob(['\ufeff' + lines.join('\r\n') + '\r\n'], { type: 'text/csv;charset=utf-8' }));
+                      a.download = `driver-pickups-${doneRange.from}-to-${doneRange.to}.csv`;
+                      a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+                    }}
+                    className="haptic text-[12px] font-bold px-2.5 py-1 rounded-full border border-forest/50 text-forest hover:bg-sage">
+              ⬇ Download ({view.length})
+            </button>
+          )}
+          {(minDone > 0 || showCounts) && doneQ.isLoading && <span className="text-muted">Counting…</span>}
+          {minDone > 0 && <button onClick={() => setMinDone(0)} className="haptic text-[11.5px] font-bold text-forest underline underline-offset-2">Clear</button>}
+          <button onClick={() => setNoAddr((x) => !x)} data-missing-address
+                  className={cx('haptic text-[12px] font-bold px-2.5 py-1 rounded-full border', noAddr ? 'bg-forest text-paper border-forest' : 'bg-paper text-ink border-line hover:bg-cream')}>
+            📭 Missing full address
+          </button>
+          {!isReadOnly() && view.length > 0 && (
+            <button onClick={() => setSelected(selected.size === view.length && view.every((v: any) => selected.has(v.id)) ? new Set() : new Set(view.map((v: any) => v.id)))}
+                    className="haptic ml-auto text-[12px] font-bold border border-forest/50 text-forest rounded-[8px] px-2.5 py-1 hover:bg-sage">
+              {selected.size === view.length && view.every((v: any) => selected.has(v.id)) ? 'Untick all' : `Tick all ${view.length}`}
+            </button>
+          )}
+        </div>
+      )}
       {/* Filter chips + bulk-export bar. Sep 9 client (#C3.4): chips
           are the Settings-configured volunteer_status options, not a
           hardcoded 4-list. Falls back to the legacy 4 while options
@@ -717,8 +933,12 @@ export function VolunteersPanel({ rows, refetch, openId, onOpenConsumed }: { row
           )}
           {/* Oct 25 client: text each ticked driver his own number (office only, not dispatchers / viewers) */}
           {isOfficeOnly() && !isReadOnly() && <SendDriverNumbersButton selectedIds={Array.from(selected)} />}
+          {isOfficeOnly() && !isReadOnly() && <AskAddressButton selectedIds={Array.from(selected).map(Number)} missing={missingAddr.length}
+            onPickMissing={() => { setNoAddr(true); setSelected(new Set(missingAddr.map((v: any) => v.id))); }} />}{/* Nov 23 client */}
           {/* Oct 30 client: ID-card name tags (photo, name, unit #, role, QR for the kiosk) for the ticked drivers */}
           {isOfficeOnly() && <MakeNameTagsButton ids={Array.from(selected).map(Number)} />}
+          {/* Nov 17 Yakov: mailing labels + phone list, for the ticked drivers or everyone the filters show */}
+          <VolunteerListDownloads list={selected.size > 0 ? rows.filter((v: any) => selected.has(v.id)) : view} ticked={selected.size > 0} everyone={rows} />
           <button onClick={() => doExport(selected.size > 0 ? 'selected' : 'all', 'xlsx')} disabled={exporting}
                   className="haptic text-[12px] font-bold bg-forest text-paper px-3 py-1.5 rounded-[8px] shadow-ctag disabled:opacity-50">
             {exporting ? 'Exporting…' : selected.size > 0 ? `Export ${selected.size} as Excel` : 'Export all as Excel'}
@@ -744,8 +964,8 @@ export function VolunteersPanel({ rows, refetch, openId, onOpenConsumed }: { row
           return (
             // Oct 2 client fix (UI plan §5): whole row opens the full record
             // (eye button removed); controls stop the click from bubbling.
-            <div key={v.id} onClick={() => setViewing(v)}
-                 className="cursor-pointer hover:shadow-card transition border border-line bg-paper rounded-[14px] px-4 py-3 flex flex-wrap sm:flex-nowrap items-center justify-between gap-x-3 gap-y-2">
+            <div key={v.id} onClick={disp ? undefined : () => setViewing(v)}
+                 className={cx(disp ? '' : 'cursor-pointer hover:shadow-card', 'transition border border-line bg-paper rounded-[14px] px-4 py-3 flex flex-wrap sm:flex-nowrap items-center justify-between gap-x-3 gap-y-2')}>
               {!disp && <label onClick={(e) => e.stopPropagation()} className="grid place-items-center w-6 h-6 cursor-pointer">
                 <input type="checkbox" checked={selected.has(v.id)}
                        onChange={() => toggleSelected(v.id)}
@@ -759,6 +979,24 @@ export function VolunteersPanel({ rows, refetch, openId, onOpenConsumed }: { row
                   {v.unitNumber != null && (
                     <span className="ml-1.5 text-muted font-semibold text-[11.5px]">#{v.unitNumber}</span>
                   )}
+                  {(showCounts || minDone > 0) && doneMap && ( /* Dec 3 Yakov Taub */
+                    <span className="ml-1.5 align-middle text-[11px] font-extrabold text-forest bg-sage rounded-full px-2 py-0.5">
+                      {doneMap[String(v.id)] ?? 0} pickup{(doneMap[String(v.id)] ?? 0) === 1 ? '' : 's'}
+                    </span>
+                  )}
+                  {milesMap && ( /* Dec 9 client */
+                    <span className="ml-1 align-middle text-[11px] font-extrabold text-sky-deep bg-sky-soft rounded-full px-2 py-0.5">
+                      🚗 {Math.round(milesMap[String(v.id)]?.miles ?? 0).toLocaleString()} mi
+                    </span>
+                  )}
+                  {(() => { const st = doneStatus(v); if (!st) return null; /* Dec 8 client: target + meets / close / below */
+                    return (<>
+                      <span className={cx('ml-1 align-middle text-[11px] font-extrabold rounded-full px-2 py-0.5',
+                        st.key === 'meets' ? 'text-forest bg-sage' : st.key === 'close' ? 'text-amber-800 bg-amber-100' : 'text-red-700 bg-red-50')}>
+                        {st.key === 'meets' ? '✓' : st.key === 'close' ? '≈' : '✗'} {DONE_WORD[st.key]} · target {st.target}
+                      </span>
+                      {st.isNew && <span className="ml-1 align-middle text-[10.5px] font-bold uppercase tracking-wide bg-sky-soft text-sky-deep px-1.5 py-0.5 rounded-full" title={`Joined ${joinedYmd(v)}`}>New</span>}
+                    </>); })()}
                   <RoleTags r={rolesOf(roleData, Number(v.id))} className="ml-1.5 align-middle" />{/* Oct 29 client: roles */}
                 </div>
                 <div className="text-[11.5px] text-ink truncate">
@@ -786,7 +1024,14 @@ export function VolunteersPanel({ rows, refetch, openId, onOpenConsumed }: { row
                   <option key={opt.value} value={opt.value}>{opt.label}</option>
                 ))}
               </select>}
-              <div onClick={(e) => e.stopPropagation()} className="flex items-center gap-1.5 shrink-0">
+              <div onClick={(e) => e.stopPropagation()} className="flex flex-wrap items-center gap-1.5 shrink-0">
+                {/* Dec 20 client: dispatchers don't open a driver record — only these actions. */}
+                {disp && (<>
+                  {v.phonePrimary && <a href={`tel:${String(v.phonePrimary).replace(/[^\d+]/g, '')}`} className="haptic text-[11.5px] font-bold text-forest bg-sage rounded-full px-2.5 py-1">📞 Call</a>}
+                  {v.phonePrimary && <TextButton phone={v.phonePrimary} />}
+                  <button onClick={() => { nextDispTab = 'history'; setViewing(v); }} className="haptic text-[11.5px] font-bold text-sky-deep bg-sky-soft rounded-full px-2.5 py-1">Pickup history</button>
+                  <button onClick={() => { nextDispTab = 'messages'; setViewing(v); }} className="haptic text-[11.5px] font-bold text-ink bg-line/60 rounded-full px-2.5 py-1">Messages</button>
+                </>)}
                 {!disp && <button onClick={() => setEditing(v)} title="Edit"
                         className="haptic grid h-8 w-8 place-items-center rounded-full bg-sage text-forest hover:bg-sage-line">
                   <Pencil size={14} />
@@ -822,6 +1067,8 @@ export function VolunteersPanel({ rows, refetch, openId, onOpenConsumed }: { row
 type OldVolTab = 'overview' | 'alerts' | 'application' | 'info' | 'history' | 'changes' | 'asana' | 'settings' | 'about' | 'notes';
 let nextVolunteerTab: OldVolTab | null = null;
 export function openVolunteerOnTab(t: OldVolTab) { nextVolunteerTab = t; }
+// Dec 20 client: dispatcher list buttons open the (history/messages-only) modal straight to that tab.
+let nextDispTab: 'history' | 'messages' | null = null;
 const VOL_TAB_OF: Record<OldVolTab, 'overview' | 'settings' | 'history' | 'about' | 'notes'> = {
   overview: 'overview', alerts: 'settings', settings: 'settings', application: 'about', info: 'about', about: 'about',
   history: 'history', changes: 'history', asana: 'notes', notes: 'notes' };
@@ -831,7 +1078,7 @@ function VolunteerViewModal({ row, onClose }: { row: any; onClose: () => void })
   // Oct 22 client (dispatcher view): a dispatcher login gets ONLY Pickup history and Messages.
   const dispView = isDispatcherLogin();
   const [histView, setHistView] = useState<'pickups' | 'changes'>(() => (nextVolunteerTab === 'changes' ? 'changes' : 'pickups'));
-  const [tab, setTab] = useState<'overview' | 'settings' | 'history' | 'about' | 'notes' | 'messages'>(() => { const t = VOL_TAB_OF[nextVolunteerTab ?? 'overview'] ?? 'overview'; nextVolunteerTab = null; return dispView ? 'history' : t; });
+  const [tab, setTab] = useState<'overview' | 'settings' | 'history' | 'about' | 'notes' | 'messages'>(() => { const t = VOL_TAB_OF[nextVolunteerTab ?? 'overview'] ?? 'overview'; nextVolunteerTab = null; if (dispView) { const d = nextDispTab === 'messages' ? 'messages' as const : 'history' as const; nextDispTab = null; return d; } return t; });
   const [moreOpen, setMoreOpen] = useState(false); // Nov 3 client: "More ▾" (Ring me at… · Make name tag)
   const [histAll, setHistAll] = useState(false); // Nov 3 client: newest 5 pickups, then "Show more"
   const [unitInput, setUnitInput] = useState<string>(row.unitNumber != null ? String(row.unitNumber) : '');
@@ -908,20 +1155,22 @@ function VolunteerViewModal({ row, onClose }: { row: any; onClose: () => void })
                         {row.phonePrimary && <TextButton phone={row.phonePrimary} />}{/* Nov 2 client: text from the office number */}
                         <EmailButton email={row.email} name={`${row.firstName ?? ''} ${row.lastName ?? ''}`.trim()} kind="driver" />{/* Nov 3 client: email from the dispatch mailbox */}
                         {/* Nov 3 client: "too full" — Ring me at… and Make name tag moved into a small More ▾ menu. */}
-                        <div className="relative shrink-0">
+                        {/* Dec 22: no More ▾ when both items are hidden (dispatchers) */}
+                        {(!isDispatcherLogin() || isOfficeOnly()) && <div className="relative shrink-0">
                           <button type="button" onClick={() => setMoreOpen((o) => !o)} aria-expanded={moreOpen}
                                   className="haptic rounded-[10px] border border-line bg-paper px-3 py-1.5 text-[12.5px] font-bold text-ink hover:bg-sage">More ▾</button>
                           {moreOpen && <div className="fixed inset-0 z-40" onClick={() => setMoreOpen(false)} />}
                           {/* stays mounted (only hidden) so the name-tag sheet it opens stays open */}
                           <div onClickCapture={() => setMoreOpen(false)}
                                className={cx('absolute right-0 z-50 mt-1 flex w-max flex-col items-stretch gap-1 rounded-[10px] border border-line bg-paper p-1.5 shadow-card', !moreOpen && 'hidden')}>
-                            <button type="button" onClick={() => openRingMeAt()} className="haptic rounded-[8px] px-3 py-1.5 text-left text-[12.5px] font-bold text-ink hover:bg-sage">Ring me at…</button>
+                            {!isDispatcherLogin() && /* Dec 9 client: dispatchers call from their own cell only */
+                              <button type="button" onClick={() => openRingMeAt()} className="haptic rounded-[8px] px-3 py-1.5 text-left text-[12.5px] font-bold text-ink hover:bg-sage">Ring me at…</button>}
                             {isOfficeOnly() && <MakeNameTagsButton ids={[Number(row.id)]} label="🪪 Make name tag"
                                                                     className="haptic rounded-[8px] px-3 py-1.5 text-left text-[12.5px] font-bold text-ink hover:bg-sage" />}
                           </div>
-                        </div>
+                        </div>}
                       </div>} />
-      <HelpsWithRow driver={{ id: Number(row.id), firstName: row.firstName, lastName: row.lastName, phonePrimary: row.phonePrimary, email: row.email }} />
+      {!dispView && <HelpsWithRow driver={{ id: Number(row.id), firstName: row.firstName, lastName: row.lastName, phonePrimary: row.phonePrimary, email: row.email }} />}
       <div className="flex flex-wrap gap-1.5 mb-3 border-b border-line pb-2">
         {/* Nov 3 client: 7 tabs → 5. Notes = Asana (admins) + calls; everyone in the office sees it. */}
         {((dispView ? ['history', 'messages'] : ['overview', 'settings', 'history', 'about', 'notes']) as Array<typeof tab>).map((t) => (
@@ -1055,7 +1304,11 @@ function VolunteerViewModal({ row, onClose }: { row: any; onClose: () => void })
                   <div className="text-[11px] text-muted">{whenText(String(h.scheduled_date ?? '').slice(0, 10), h.scheduled_time) || '—'}</div>
                 </div>
                 {/* Oct 23 client: the one status pill (same words + colors as the Live Board) */}
-                {gaveBack(h)
+                {h.kiosk
+                  ? <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-sage text-forest border border-sage-line whitespace-nowrap" data-kiosk-row>Brought to the kiosk</span>
+                  : h.credited /* Nov 22 Yakov: cancelled while on the way, office counted it */
+                  ? <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-sage text-forest border border-sage-line whitespace-nowrap" title="The pickup was cancelled while the driver was on the way; the office counted it for the driver.">Counted · cancelled on the way</span>
+                  : gaveBack(h)
                   ? <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-cream text-muted border border-line whitespace-nowrap">Gave back</span>
                   : <StatusPill of={{ ...h, slots_remaining: null, signups: [h] /* this driver is on it */ }} />}
               </div>
@@ -1569,6 +1822,7 @@ export function SteadyPickupsPanel() {
   // clickable and vice-versa. Track the pending row ids here and gate each
   // row's own action buttons individually.
   const [busySteady, setBusySteady] = useState<Set<number>>(new Set());
+  const [holding, setHolding] = useState<any | null>(null); // Dec 2 client: ⏸ On hold until a date
   const setStatus = useMutation({
     mutationFn: async ({ id, status }: { id: number; status: 'active' | 'paused' | 'inactive' }) => {
       const r = await adminCRUD.setSteadyStatus(id, status);
@@ -1579,6 +1833,8 @@ export function SteadyPickupsPanel() {
       return r;
     },
     onMutate: ({ id }) => setBusySteady((s) => { const n = new Set(s); n.add(id); return n; }),
+    onSuccess: (_r, v) => { if (v.status === 'inactive') uiNotify('Archived.', 'ok'); }, // Dec 24 audit
+    onError: (e: any) => uiNotify(e?.message || 'Could not save. Please try again.', 'err'),
     onSettled: (_data, _err, vars) => {
       setBusySteady((s) => { const n = new Set(s); if (vars) n.delete(vars.id); return n; });
       qc.invalidateQueries({ queryKey: ['admin-steady'] });
@@ -1659,13 +1915,13 @@ export function SteadyPickupsPanel() {
       {kind === 'regular' && <RegistrationLinkCard kind="one-time-pickup" />}
       <div className="flex items-center gap-2 flex-wrap">
         <input value={query} onChange={(e) => setQuery(e.target.value)}
-               placeholder="Search name, supplier, volunteer, day…"
+               placeholder="Search name, store, volunteer, day…"
                className="flex-1 min-w-[180px] rounded-[8px] border border-line px-2.5 py-1.5 text-[13px] bg-paper outline-none focus:border-forest" />
         <select value={sortBy} onChange={(e) => setSortBy(e.target.value as any)}
                 className="rounded-[8px] border border-line px-2 py-1.5 text-[12.5px] bg-paper">
           <option value="name">Sort: Name</option>
           <option value="day">Sort: Day</option>
-          <option value="supplier">Sort: Supplier</option>
+          <option value="supplier">Sort: Store</option>
         </select>
         <button type="button" onClick={() => setSortDir((d) => d === 'asc' ? 'desc' : 'asc')}
                 className="rounded-[8px] border border-line px-2 py-1.5 text-[12.5px] bg-paper font-bold"
@@ -1697,7 +1953,9 @@ export function SteadyPickupsPanel() {
            return (
              <div key={p.id} className={cx('border border-line bg-paper rounded-[14px] px-4 py-3 flex items-center justify-between gap-3', ts !== 'active' && 'opacity-70')}>
                <div className="min-w-0 flex items-center gap-2">
-                 <span className={cx('px-2 py-0.5 rounded-full text-[10.5px] font-extrabold uppercase tracking-wider shrink-0', pillCls)}>{ts}</span>
+                 <span className={cx('px-2 py-0.5 rounded-full text-[10.5px] font-extrabold uppercase tracking-wider shrink-0', pillCls)}>
+                   {ts === 'paused' && p.hold_until ? `⏸ On hold until ${holdDateText(p.hold_until)}` : ts}
+                 </span>
                  {isDrop(p) && <span className="px-2 py-0.5 rounded-full text-[10.5px] font-extrabold uppercase tracking-wider shrink-0 bg-line/60 text-muted" title="Only counts when they show up. Not texted to drivers.">Drop-off</span>}
                  {/* Oct 30 client: 🏠 steady delivery to a family — first name / town only in the list. */}
                  {isSteadyDlv(p) && <span data-steady-delivery-tag className="px-2 py-0.5 rounded-full text-[10.5px] font-extrabold uppercase tracking-wider shrink-0 bg-sage text-forest" title="Delivery from the center to a family">🏠 Delivery</span>}
@@ -1735,6 +1993,13 @@ export function SteadyPickupsPanel() {
                  return (
                <div className="flex items-center gap-1.5 shrink-0">
                  {/* Oct 2 client fix (UI plan §3): Pause removed — use Archive. */}
+                 {/* Dec 2 client (Bites Cafe): ⏸ On hold until a date — starts again by itself */}
+                 {ts === 'active' && !isDrop(p) && (
+                   <button onClick={() => setHolding(p)} disabled={rowBusy}
+                           className="haptic text-[11.5px] font-bold text-amber-700 hover:bg-amber/15 px-2 py-1 rounded-full disabled:opacity-40 disabled:cursor-not-allowed">
+                     ⏸ On hold
+                   </button>
+                 )}
                  {ts === 'paused' && (
                    <button onClick={() => setStatus.mutate({ id: p.id, status: 'active' })}
                            disabled={rowBusy}
@@ -1743,7 +2008,7 @@ export function SteadyPickupsPanel() {
                    </button>
                  )}
                  {ts !== 'inactive' ? (
-                   <button onClick={() => setStatus.mutate({ id: p.id, status: 'inactive' })}
+                   <button onClick={() => { void uiConfirm(`Archive ${p.name || 'this steady pickup'}?\n\nIts open days with no driver are cancelled. You can Reactivate it later.`, { okLabel: 'Archive', cancelLabel: 'Go back' }).then((ok) => { if (ok) setStatus.mutate({ id: p.id, status: 'inactive' }); }); }} /* Dec 24 audit: ask first */
                            disabled={rowBusy}
                            className="haptic text-[11.5px] font-bold text-muted hover:text-clay hover:bg-clay/10 px-2 py-1 rounded-full disabled:opacity-40 disabled:cursor-not-allowed"
                            title="Deactivate — archive; hides from lists unless filter is Inactive/All">
@@ -1765,6 +2030,8 @@ export function SteadyPickupsPanel() {
            );
          })}
        </div>}
+      {holding && <SteadyHoldModal row={holding} onClose={() => setHolding(null)}
+                                   onDone={() => { setHolding(null); qc.invalidateQueries({ queryKey: ['admin-steady'] }); qc.invalidateQueries({ queryKey: ['admin-pickups'] }); }} />}
       {editing && <SteadyForm row={editing === 'new' ? null : editing} dropOff={kind === 'dropoff'} onDone={() => { setEditing(null); qc.invalidateQueries({ queryKey: ['admin-steady'] }); qc.invalidateQueries({ queryKey: ['admin-pickups'] }); }} onCancel={() => setEditing(null)} />}
     </div>
   );
@@ -1785,6 +2052,31 @@ export function dropOffStatsText(p: { dropoffs_this_month?: number | string | nu
 
 const DAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'] as const;
 const DOW_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const;
+// Dec 24 audit: "Thu Dec 25, 6:00 PM" for a pickup day (YYYY-MM-DD) + time (HH:MM; 00:00 / blank = no time).
+function fmtSteadyNext(date: string, time: string): string {
+  const [y, m, d] = date.split('-').map(Number);
+  const day = new Date(Date.UTC(y, (m || 1) - 1, d || 1)).toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric' }).replace(',', '');
+  const mt = /^(\d{1,2}):(\d{2})/.exec(time || '');
+  if (!mt || (Number(mt[1]) === 0 && Number(mt[2]) === 0)) return day;
+  const h = Number(mt[1]);
+  return `${day}, ${h % 12 || 12}:${mt[2]} ${h < 12 ? 'AM' : 'PM'}`;
+}
+// Dec 24 audit: a new steady's first day (New York time) from its days + time (no pickups exist yet).
+function steadyNextLocal(days: readonly string[], time: string): { date: string; time: string } | null {
+  if (!days.length) return null;
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+    .formatToParts(new Date()).map((p) => [p.type, p.value]));
+  const nowHm = `${parts.hour}:${parts.minute}`;
+  const base = Date.UTC(Number(parts.year), Number(parts.month) - 1, Number(parts.day));
+  for (let i = 0; i < 8; i++) {
+    const dt = new Date(base + i * 86_400_000);
+    if (!days.includes(DAYS[dt.getUTCDay()])) continue;
+    if (i === 0 && time && time.slice(0, 5) <= nowHm) continue;
+    return { date: dt.toISOString().slice(0, 10), time };
+  }
+  return null;
+}
+
 export function SteadyForm({ row, applyFrom, onDone, onCancel, dropOff }: { row: any | null; applyFrom?: string | null; onDone: () => void; onCancel: () => void; dropOff?: boolean }) {
   // Oct 13 client: "Text the store: do you have food today?" (off by default, saved per steady).
   const foodCheck = useFoodCheckSetting(row?.id ?? null);
@@ -1906,8 +2198,19 @@ export function SteadyForm({ row, applyFrom, onDone, onCancel, dropOff }: { row:
     { key: 'steady-time', label: 'Time', message: 'Pick a time', ok: dropOffOnly || candle.value.on || !!pickupTime },
   ]);
 
+  // Dec 24 audit: one press = one save (the ref blocks a 2nd click before React re-renders), and
+  // after it "Saved. Next pickup: Thu Dec 25, 6:00 PM" shows for a moment before the form closes.
+  const savingRef = useRef(false);
+  const nextRef = useRef<{ date: string; time: string } | null>(null);
+  const [savedMsg, setSavedMsg] = useState<string | null>(null);
+  useEffect(() => {
+    if (!savedMsg) return;
+    const t = setTimeout(() => onDone(), 2200);
+    return () => clearTimeout(t);
+  }, [savedMsg]);
   const save = useMutation({
     mutationFn: async () => {
+      nextRef.current = null;
       // abc870 (Aug 17): the two driver-assignment modes are mutually
       // exclusive. In per-day mode the flat volunteerIds list is intentionally
       // wiped so the materializer's flat-insert doesn't add unwanted co-drivers
@@ -1953,11 +2256,17 @@ export function SteadyForm({ row, applyFrom, onDone, onCancel, dropOff }: { row:
         alert(`Ticked. ${relabeled} past missed day${relabeled === 1 ? '' : 's'} for ${name.trim() || 'this place'} ${relabeled === 1 ? 'was' : 'were'} changed to "No drop-off today".`);
       }
       if (savedId) {
+        // Dec 24 audit: a list that was not changed is not sent again (each Save sent 3-5 requests).
+        // Per-day drivers are sent whenever there are any (that also fills them in on upcoming days).
+        const loadedDefaults = existingDefaultsQ.data?.data ?? [];
+        const sendDefaults = !(row && existingDefaultsQ.isSuccess) || loadedDefaults.length > 0 || (perDayMode && perDay.length > 0);
+        const loadedRec = (existingRecommendedQ.data?.data ?? []).map((r) => Number(r.volunteer_id)).filter(Boolean);
+        const sendRec = !(row && existingRecommendedQ.isSuccess) || loadedRec.join(',') !== recommendedIds.join(',');
         // Oct 20 client (speed): independent saves, sent together (were one after another).
         await Promise.all([
-          adminCRUD.steadyDefaultDrivers.replace(Number(savedId), perDayMode ? perDay : []),
+          sendDefaults ? adminCRUD.steadyDefaultDrivers.replace(Number(savedId), perDayMode ? perDay : []) : null,
           // Consolidated brief #10 (Aug 18): persist recommended drivers.
-          adminCRUD.steadyRecommendedDrivers.replace(Number(savedId), recommendedIds),
+          sendRec ? adminCRUD.steadyRecommendedDrivers.replace(Number(savedId), recommendedIds) : null,
           foodCheck.save(Number(savedId)), // Oct 13 client
           candle.save(Number(savedId)), // Oct 23 client (before apply-to-future below, which uses it)
           storeReminder.save(Number(savedId)), // Nov 5 client
@@ -1968,10 +2277,11 @@ export function SteadyForm({ row, applyFrom, onDone, onCancel, dropOff }: { row:
       // never revisits them). applyFrom = "this and all future" date; omitted
       // = "complete recurring schedule" (from today).
       if (row && savedId) {
-        const r = await api<{ data: { updated: number; cancelled: number; offScheduleWithDriver: number; refilled?: number } }>(
+        const r = await api<{ data: { updated: number; cancelled: number; offScheduleWithDriver: number; refilled?: number; next?: { date: string; time: string } | null } }>(
           `/api/steady-pickups/${Number(savedId)}/apply-to-future`,
           { method: 'POST', body: JSON.stringify({ fromDate: applyFrom ?? null }) });
         const a = r.data;
+        nextRef.current = a.next ?? null; // Dec 24 audit
         const back = Number(a.refilled ?? 0); // Oct 30 client (Hatzlacha): days cancelled earlier, on the schedule again
         if (a.cancelled > 0 || a.offScheduleWithDriver > 0 || back > 0) {
           alert(`Schedule saved. ${a.updated} upcoming pickup(s) updated.`
@@ -1982,7 +2292,11 @@ export function SteadyForm({ row, applyFrom, onDone, onCancel, dropOff }: { row:
       }
       return savedRes;
     },
-    onSuccess: onDone,
+    onSuccess: () => {
+      const n = nextRef.current ?? (row ? null : steadyNextLocal(days, dropOffOnly ? '' : candle.value.on ? '' : savePickupTime));
+      setSavedMsg(n ? `Saved. Next pickup: ${fmtSteadyNext(n.date, n.time)}` : 'Saved.');
+    },
+    onSettled: () => { savingRef.current = false; },
   });
   const del = useMutation({ mutationFn: () => adminCRUD.deleteSteady(row.id), onSuccess: onDone });
 
@@ -2050,7 +2364,7 @@ export function SteadyForm({ row, applyFrom, onDone, onCancel, dropOff }: { row:
           <PickupTimeChoice value={candle.value} onChange={candle.change} pickupTime={pickupTime} onPickupTime={setTime} days={days} preview={candlePrev.data?.data} />
         </Field>
         {!isDelivery && (
-        <Field label={dropOffOnly ? 'Store / place' : 'Supplier'} full name="steady-store" error={miss.err('steady-store')}>
+        <Field label={dropOffOnly ? 'Store / place' : 'Store'} full name="steady-store" error={miss.err('steady-store')}>
           <div className="flex gap-2">
             <select value={supplierId} onChange={(e) => setSupplierId(e.target.value)} className={inputCls + ' flex-1'}>
               <option value="">{row ? '— Leave unchanged —' : '—'}</option>
@@ -2316,7 +2630,9 @@ export function SteadyForm({ row, applyFrom, onDone, onCancel, dropOff }: { row:
         ) : <span />}
         <div className="flex gap-2">
           <Button size="sm" variant="plain" onClick={onCancel}>Cancel</Button>
-          <Button size="sm" loading={save.isPending} onClick={() => { if (miss.guard()) save.mutate(); }}>{row ? 'Save' : 'Create'}</Button>
+          {savedMsg && <span data-steady-saved className="self-center text-[12.5px] font-bold text-forest">✓ {savedMsg}</span>}
+          <Button size="sm" loading={save.isPending} disabled={!!savedMsg}
+                  onClick={() => { if (savingRef.current || save.isPending || savedMsg) return; if (miss.guard()) { savingRef.current = true; save.mutate(); } }}>{row ? 'Save' : 'Create'}</Button>
         </div>
       </div>
       {showNewSupplier && (
@@ -2373,7 +2689,7 @@ export function SignInPanel() {
           <div className="space-y-2">
             {pickups.map((p, i) => (
               <div key={i} className="flex gap-2">
-                <input list="signin-suppliers" placeholder="Supplier"
+                <input list="signin-suppliers" placeholder="Store"
                        value={p.supplier} onChange={(e) => setPickups((arr) => arr.map((x, j) => j === i ? { ...x, supplier: e.target.value } : x))}
                        className={cx(inputCls, 'flex-1')} />
                 <input placeholder="Location / shelf"
@@ -2576,7 +2892,7 @@ export function KioskActivityPanel() {
 
       <div className="flex items-center gap-2 flex-wrap">
         <input value={q_search} onChange={(e) => setSearch(e.target.value)}
-               placeholder="Search name, unit #, supplier, category…"
+               placeholder="Search name, unit #, store, category…"
                className="border border-line rounded-[10px] px-3 py-2 text-[13px] w-full max-w-[340px]" />
         <label className="text-[12px] text-muted flex items-center gap-2">
           <span>Window:</span>
@@ -2685,12 +3001,12 @@ const CATEGORIES = [
   { key: 'pickup_type',       label: 'Pickup types' },
   { key: 'urgency_level',     label: 'Urgency levels' },
   { key: 'volunteer_status',  label: 'Volunteer statuses' },
-  { key: 'supplier_status',   label: 'Supplier statuses' },
+  { key: 'supplier_status',   label: 'Store statuses' },
   // tier3 Aug 23 — supplier_type wasn't editable from Settings at all; add it
   // so the office can maintain the store/caterer/bakery/simcha/mosad/other
   // dropdown values without hitting SQL. Values default to the six above when
   // the category is empty (see below).
-  { key: 'supplier_type',     label: 'Supplier types' },
+  { key: 'supplier_type',     label: 'Store types' },
   { key: 'volunteer_question', label: 'Driver sign-up questions' },
   { key: 'supplier_question',  label: 'Store sign-up questions' },
 ];
@@ -2952,7 +3268,7 @@ function OptionsForCategory({ category }: { category: string }) {
     <div className="border border-line bg-paper rounded-[14px] overflow-hidden">
       {category === 'supplier_type' && missingSupplierTypes.length > 0 && (
         <div className="border-b border-line bg-sage/25 px-3 py-2.5 text-[12px] text-forest-deep">
-          <div className="font-extrabold uppercase tracking-[.04em] text-[10.5px] text-muted mb-1.5">Quick-add supplier types</div>
+          <div className="font-extrabold uppercase tracking-[.04em] text-[10.5px] text-muted mb-1.5">Quick-add store types</div>
           <div className="flex flex-wrap gap-1.5">
             {missingSupplierTypes.map((v) => (
               <button key={v} type="button" onClick={() => seedSupplierType.mutate(v)}
@@ -3099,7 +3415,7 @@ function NeighborhoodRow({ row, onChanged }: { row: any; onChanged: () => void }
               className="haptic text-[11.5px] font-bold text-muted px-2 py-1 rounded-[8px] hover:bg-cream disabled:opacity-40 disabled:cursor-not-allowed">
         {row.status === 'active' ? 'Archive' : 'Restore'}
       </button>
-      <button onClick={() => { void uiConfirm(`Delete "${row.name}" permanently? Suppliers in this neighborhood become unassigned; volunteer assignments are removed.`).then((ok) => { if (ok) { del.mutate(); } }); }}
+      <button onClick={() => { void uiConfirm(`Delete "${row.name}" permanently? Stores in this neighborhood become unassigned; volunteer assignments are removed.`).then((ok) => { if (ok) { del.mutate(); } }); }}
               disabled={rowBusy}
               className="haptic text-clay grid h-7 w-7 place-items-center rounded-full hover:bg-clay-soft disabled:opacity-40 disabled:cursor-not-allowed"><Trash2 size={13} /></button>
     </div>
@@ -3408,6 +3724,17 @@ function pastOptMatches(o: PastOpt, name: string, phone: string): boolean {
   return !!o.name && normText(o.name) === normText(name) && !phone.trim();
 }
 
+// Dec 25 Yakov: small "drivers see" (green) / "never sent" (red) tag next to a field label.
+function SeeTag({ never }: { never?: boolean }) {
+  return (
+    <span className={cx('ml-1.5 inline-block rounded-full px-1.5 py-[1px] text-[10px] font-bold normal-case tracking-normal align-middle',
+      never ? 'bg-clay/15 text-clay' : 'bg-sage text-forest')}>{never ? 'never sent' : 'drivers see'}</span>
+  );
+}
+// Dec 25 Yakov: tap buttons under Pickup details (Small pickup, 1 / 2 / 3 / 4+ drivers).
+const chipCls = (on: boolean) => cx('haptic rounded-full border-[1.5px] px-3 py-1 text-[13px] font-bold transition',
+  on ? 'bg-forest text-paper border-forest' : 'bg-paper text-ink border-line hover:border-forest');
+
 export function QuickPickupModal({ pickup, duplicateFrom, onClose, onDone, title }: { pickup?: any | null; duplicateFrom?: any | null; onClose: () => void; onDone: () => void; title?: string }) { // Nov 1 client: + title (pickup from a donation email)
   const editing = !!pickup;
   // Oct 2 client fix (UI plan §3 Duplicate): prefill supplier, address,
@@ -3426,7 +3753,7 @@ export function QuickPickupModal({ pickup, duplicateFrom, onClose, onDone, title
   // immediately. If a coordinator needs a future slot they can just edit the
   // time field. Previously we defaulted to the next round hour, which pushed
   // 8:30 arrivals to a 9:00 pickup for no good reason.
-  const nowHHMM = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+  const nowHHMM = nyHmOf(now); // Dec 24 bug: New York time, not the phone's clock
 
   const qc = useQueryClient();
   const suppliers = useQuery({ queryKey: ['admin-suppliers'], queryFn: () => api<{ data: any[] }>('/api/suppliers?limit=500&logo=url') });
@@ -3439,7 +3766,8 @@ export function QuickPickupModal({ pickup, duplicateFrom, onClose, onDone, title
   // dispatcher's typical workflow); OFF at edit-time (no re-broadcast).
   // Oct 12 client: default UNTICKED — a new pickup is texted at the top of the hour before its
   // time (9:53 PM → 9:00 PM). Ticked = text it now (the old behaviour).
-  const [sendToDrivers, setSendToDrivers] = useState<boolean>(false);
+  // Dec 25 Yakov: ticked again on a NEW pickup (also Duplicate / from an email or text); never on Edit.
+  const [sendToDrivers, setSendToDrivers] = useState<boolean>(!editing);
   const [noTextNow, setNoTextNow] = useState<boolean>(false); // Oct 14 client
   const [smsGroupId, setSmsGroupId] = useState<number | ''>('');
   useEffect(() => { if (!editing && defaultGroup && smsGroupId === '') setSmsGroupId(defaultGroup.id); }, [editing, defaultGroup?.id]);
@@ -3525,19 +3853,32 @@ export function QuickPickupModal({ pickup, duplicateFrom, onClose, onDone, title
   };
   // Oct 6 client: hidden option — how long drivers keep getting this pickup after its
   // time (default 6 hours). Saved as must_pickup_by = pickup time + N hours.
-  const [offerHours, setOfferHours] = useState<string>(() => {
-    if (!editing || !pickup?.must_pickup_by || !pickup?.scheduled_date) return '';
-    const start = new Date(`${String(pickup.scheduled_date).slice(0, 10)}T${String(pickup.scheduled_time ?? '00:00').slice(0, 5)}:00`);
-    const h = Math.round((new Date(pickup.must_pickup_by).getTime() - start.getTime()) / 3600e3);
-    return Number.isFinite(h) && h > 0 && h !== 6 ? String(h) : '';
+  // Dec 2 client: "Other…" = hours AND minutes ("an hour and 10 minutes, or even 45 minutes"). offerHours may be a fraction.
+  const [offerInit] = useState<number>(() => {
+    if (!editing || !pickup?.must_pickup_by || !pickup?.scheduled_date) return 0;
+    const start = nyWallMs(String(pickup.scheduled_date).slice(0, 10), String(pickup.scheduled_time ?? '00:00').slice(0, 5)); // Dec 24 bug: New York time
+    const mins = Math.round((new Date(pickup.must_pickup_by).getTime() - start) / 60_000);
+    return Number.isFinite(mins) && mins > 0 && mins !== 360 ? mins : 0;
   });
+  const [offerCustom, setOfferCustom] = useState(() => offerInit > 0 && offerInit % 60 !== 0);
+  const [offerHours, setOfferHours] = useState<string>(() => (offerInit ? String(offerInit / 60) : ''));
+  const [offerCH, setOfferCH] = useState(() => (offerInit ? String(Math.floor(offerInit / 60)) : '6'));
+  const [offerCM, setOfferCM] = useState(() => (offerInit ? String(offerInit % 60) : '0'));
+  const setOfferHM = (h: string, m: string) => {
+    const hc = h.replace(/[^0-9]/g, '').slice(0, 3), mc = m.replace(/[^0-9]/g, '').slice(0, 2);
+    setOfferCH(hc); setOfferCM(mc);
+    const total = Math.min(168, Number(hc) || 0) * 60 + Math.min(59, Number(mc) || 0);
+    setOfferHours(String(Math.max(5, total) / 60));
+  };
+  const offerTooShort = offerCustom && (Math.min(168, Number(offerCH) || 0) * 60 + Math.min(59, Number(offerCM) || 0)) < 5;
   void toLocalInput;
   const [showMore, setShowMore]   = useState(false);
   // xyz122 test-mode: office coordinators tick this to create a pickup that
   // will NOT be broadcast to real drivers. Backend logs the intended body to
   // test_broadcast_log; nothing goes out via SMS/push. Never editable after
   // create — flag is set once at insert time.
-  const [isTest, setIsTest]       = useState<boolean>(editing ? !!pickup.is_test : false);
+  // Dec 25 Yakov: the "Test pickup" box is no longer on the form, so a new pickup is never a test.
+  const [isTest]                  = useState<boolean>(editing ? !!pickup.is_test : false);
   // Oct 12 client: "Form submitted by" — required on a new pickup (default = this browser's
   // last choice). Edit shows the saved value; old pickups with none are not blocked.
   const [subBy, setSubBy] = useState<SubmittedByState>(() => (editing ? parseSubmittedBy(pickup.submitted_by) : loadLastSubmittedBy()));
@@ -3590,6 +3931,28 @@ export function QuickPickupModal({ pickup, duplicateFrom, onClose, onDone, title
   const storeAddr = storeAddressLine(selectedStore);
   // Oct 16 client: "Stamford Yeshiva - 51 Carlton Rd" with no saved address → fill "51 Carlton Rd".
   const fillAddr = storeFillAddress(storeAddr, selectedStore?.name);
+  // Dec 25 Yakov: "Store" and "Store / Hall Name" are ONE box. Picking a saved store makes its name the
+  // name drivers see (as the old auto-fill did); typing a name that isn't a saved store = a one-time name.
+  // Once the office picks or types in the box, a store-list refresh never puts the old store back.
+  const storeChosenByUserRef = useRef(false);
+  function pickStore(id: number) {
+    storeChosenByUserRef.current = true;
+    const st = (suppliers.data?.data ?? []).find((r: any) => Number(r.id) === id);
+    const n = String(st?.name ?? '');
+    setDonor(n); autoRef.current.donor = n; touchedRef.current.donor = false;
+    setSupId(id);
+  }
+  function typeStoreName(v: string) {
+    storeChosenByUserRef.current = true;
+    if (typeof supplierId === 'number') setSupId('');
+    touchedRef.current.donor = true; setDonor(v); typed('name', v);
+  }
+  // Dec 25 Yakov: a saved store whose pickup goes by another name (an older pickup saved with both, or
+  // "Use info from a previous pickup") keeps that name: a small "Name drivers see" box shows under it.
+  const driverNameDiffers = !!selectedStore && !!donorName.trim() && normText(donorName) !== normText(selectedStore.name);
+  const [driverNameFor, setDriverNameFor] = useState<number | null>(null);
+  useEffect(() => { if (driverNameDiffers && typeof supplierId === 'number') setDriverNameFor(supplierId); }, [driverNameDiffers, supplierId]);
+  const showDriverName = typeof supplierId === 'number' && (driverNameDiffers || driverNameFor === supplierId);
   useEffect(() => {
     if (typeof supplierId !== 'number') return;
     const s = selectedStore;
@@ -3645,7 +4008,7 @@ export function QuickPickupModal({ pickup, duplicateFrom, onClose, onDone, title
 
   // When loading suppliers list resolves AFTER first render, re-sync the id.
   useEffect(() => {
-    if (prefill && supplierId === '' && suppliers.data?.data?.length) {
+    if (prefill && supplierId === '' && suppliers.data?.data?.length && !storeChosenByUserRef.current) { // Dec 25 Yakov
       const list = suppliers.data.data;
       const firstName = (src.suppliers ?? '').split(',')[0]?.trim();
       const match = list.find((s: any) => s.name === firstName);
@@ -3795,6 +4158,14 @@ export function QuickPickupModal({ pickup, duplicateFrom, onClose, onDone, title
   // the pickup-volunteers add endpoint.
   const primaryDriverId = driverPicks.find((v) => typeof v === 'number') as number | undefined;
   const extraDriverIds  = driverPicks.filter((v, i): v is number => typeof v === 'number' && v !== primaryDriverId && i > driverPicks.indexOf(primaryDriverId as number));
+  // Dec 27: Edit of an open pickup — who the office picked / took off in the driver boxes. A driver whose box
+  // is no longer shown (drivers needed lowered) is not taken off: only a box the office changed counts.
+  const editClosed = editing && [String(pickup?.status ?? ''), String(status ?? '')].some((s0) => ['completed', 'delivered', 'missed'].includes(s0.toLowerCase())); // Dec 27: also when this save closes it
+  const [initialPicks] = useState<Array<number | ''>>(() => driverPicks);
+  const pickedNow = new Set(driverPicks.filter((v): v is number => typeof v === 'number'));
+  const editAddIds = editing && !editClosed ? [...pickedNow].filter((v) => !initialVIds.includes(v)) : [];
+  const editRemoveIds = editing && !editClosed
+    ? [...new Set(initialPicks.filter((v, i): v is number => typeof v === 'number' && i < driverPicks.length && !pickedNow.has(v)))] : [];
 
   // Oct 25 client: "it circled ... we pressed it again, and the pickup came in twice". The moment Save
   // is pressed it is locked (a second click / Enter in the same instant does nothing) and stays locked
@@ -3805,10 +4176,13 @@ export function QuickPickupModal({ pickup, duplicateFrom, onClose, onDone, title
   const [clientRequestId] = useState(() => (globalThis.crypto as any)?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`);
   const payload = () => ({
     clientRequestId: editing ? undefined : clientRequestId,
-    submittedBy: submittedByValue(subBy) ?? '', // Oct 12 client; Oct 14: always sent so the server knows this page asks it
+    // Dec 2 Yakov Taub: not asked any more; the server saves the login's name.
     scheduledDate: date,
     scheduledTime: time.length === 5 ? `${time}:00` : time,
-    supplierId: !isDelivery && typeof supplierId === 'number' ? supplierId : undefined,
+    // Dec 27: Edit — a typed name / Delivery instead of a saved store takes the old store off (was: kept it).
+    // Only when the office changed the box, so a store list still loading never unlinks it.
+    supplierId: !isDelivery && typeof supplierId === 'number' ? supplierId
+      : (editing && (isDelivery || storeChosenByUserRef.current) ? null : undefined),
     // Oct 30 client: "Not this store" pressed for this address → the server doesn't link it.
     noStoreLink: !!addrStore && notThisStore === addrKey ? true : undefined,
     isOneTime: isDelivery ? true : isOneTime,
@@ -3841,19 +4215,22 @@ export function QuickPickupModal({ pickup, duplicateFrom, onClose, onDone, title
     caterer: editing ? (caterer.trim() !== initialCaterer ? caterer.trim() : undefined) : (caterer.trim() || undefined),
     size,
     mustPickupBy: offerHours && date && time
-      ? new Date(new Date(`${date}T${time.slice(0, 5)}:00`).getTime() + Number(offerHours) * 3600e3).toISOString()
+      ? new Date(nyWallMs(date, time.slice(0, 5)) + Math.round(Number(offerHours) * 60) * 60_000).toISOString() // Dec 24 bug: New York time
       : (editing ? null : undefined),
     ...(editing
       ? {
           status: status || undefined,
-          volunteerId: (typeof primaryDriverId === 'number' && !initialVIds.includes(primaryDriverId))
+          // Dec 27: only a CLOSED pickup sends volunteerId (who did it, closed-driver.ts). An open pickup's
+          // drivers are added / taken off one by one after the save (volunteerId replaced ALL drivers).
+          volunteerId: (editClosed && typeof primaryDriverId === 'number' && !initialVIds.includes(primaryDriverId))
             ? primaryDriverId : undefined,
         }
       : {
           volunteerId: primaryDriverId,
-          autoBroadcast: sendToDrivers,
+          volunteerIds: extraDriverIds.length ? extraDriverIds : undefined, // Dec 27: on before the text goes out
+          autoBroadcast: textSlot?.now ? !noTextNow : sendToDrivers, // Dec 26: the visible "Text drivers now" box decides (unticked still texted)
           noTextNow: textSlot?.now ? noTextNow : undefined, // Oct 14 client
-          smsGroupId: (sendToDrivers && typeof smsGroupId === 'number') ? smsGroupId : undefined,
+          smsGroupId: (sendToDrivers && !(textSlot?.now && noTextNow) && typeof smsGroupId === 'number') ? smsGroupId : undefined,
           // xyz122: flag the pickup as test-mode. Backend suppresses ALL
           // driver-facing SMS and logs the intended body to test_broadcast_log.
           isTest,
@@ -3915,11 +4292,24 @@ export function QuickPickupModal({ pickup, duplicateFrom, onClose, onDone, title
   const save = useMutation({
     mutationFn: async () => {
       if (isDelivery && typeof familyId !== 'number') throw new Error('Pick the family this delivery goes to (or add a new family).');
-      { const sbErr = submittedByError(subBy, !editing); if (sbErr) throw new Error(sbErr); } // Oct 12 client
       const res: any = editing
         ? await adminCRUD.patchPickup(pickup.id, payload())
         : await adminCRUD.createPickup(payload());
-      if (!editing) saveLastSubmittedBy(subBy); // Oct 12 client: default for the next new pickup
+      // Dec 27: Edit — after the save, drivers the office took off, then the ones it added (the same
+      // take-off / add as the pickup's driver buttons: only those drivers are texted).
+      const driverProblems: string[] = [];
+      if (editing && editRemoveIds.length) {
+        // Dec 27: a swap (someone else added in the same save) doesn't re-text the pickup to everyone.
+        await Promise.all(editRemoveIds.map((vid, i) => api(`/api/pickup-instances/${pickup.id}/volunteers/${vid}${i < editAddIds.length ? '?textNow=0' : ''}`, { method: 'DELETE' })
+          .catch((e: any) => { if (e?.status !== 404) driverProblems.push(String(e?.message ?? e)); })));
+      }
+      if (editing && editAddIds.length) {
+        for (const vid of editAddIds) {
+          await api(`/api/pickup-instances/${pickup.id}/volunteers`, { method: 'POST', body: JSON.stringify({ volunteerId: vid }) })
+            .catch((e: any) => { driverProblems.push(String(e?.message ?? e)); });
+        }
+      }
+      if (driverProblems.length) alert(`Saved, but a driver was not changed:\n${driverProblems.join('\n')}`);
       if (caterer.trim()) void qc.invalidateQueries({ queryKey: ['caterer-names'] }); // Nov 6 client: a new name joins the suggestions
       // Oct 25 client: a repeat ("already added a moment ago") — nothing more to add to it.
       if (!editing && (res?.duplicate || res?.repeated)) return res;
@@ -3933,7 +4323,8 @@ export function QuickPickupModal({ pickup, duplicateFrom, onClose, onDone, title
       // Add any additional drivers beyond the primary. Only relevant at
       // create-time (edit-mode uses the DriverPickerModal to manage drivers).
       // Oct 25 client (speed): all at once, not one after another.
-      if (!editing && extraDriverIds.length > 0) {
+      // Dec 27: the server now puts them on before the text (extraDrivers in the reply) — only an older server needs this.
+      if (!editing && extraDriverIds.length > 0 && !res?.extraDrivers) {
         const newId = res?.data?.id ?? res?.id;
         if (Number.isFinite(newId)) {
           await Promise.all(extraDriverIds.map((vid) => api(`/api/pickup-instances/${newId}/volunteers`, {
@@ -3996,7 +4387,6 @@ export function QuickPickupModal({ pickup, duplicateFrom, onClose, onDone, title
     { key: 'pickup-family', label: 'Family', message: 'Pick the family this delivery goes to', ok: !isDelivery || typeof familyId === 'number' },
     { key: 'pickup-where', label: 'Store or address', message: 'Store or address is needed',
       ok: isDelivery || typeof supplierId === 'number' || !!String(pickupAddress ?? '').trim() },
-    { key: 'pickup-subby', label: 'Form submitted by', message: submittedByError(subBy, !editing) ?? '', ok: !submittedByError(subBy, !editing) },
   ]);
   const submit = () => {
     if (submittingRef.current || save.isPending || save.isSuccess) return;
@@ -4059,29 +4449,26 @@ export function QuickPickupModal({ pickup, duplicateFrom, onClose, onDone, title
           </Field>
         )}
 
-        {/* 2. Supplier (searchable + inline "Add new supplier") */}
+        {/* 2. Dec 25 Yakov: "Store" + "Store / Hall Name" in one box — a saved store, or a typed name
+                (the name drivers see); "+ Add new store" stays. Hidden on a delivery, as before. */}
         {!isDelivery && (
-        <Field label="Supplier" full>
-          <SupplierComboboxWithAdd
+        <Field label="Store / Hall" full>
+          <StoreHallCombobox
             suppliers={suppliers.data?.data ?? []}
-            value={supplierId} onChange={(v) => setSupId(v)}
+            value={supplierId} name={donorName}
+            onPick={pickStore} onTypeName={typeStoreName}
             onAddNew={() => setShowInlineNewSupplier(true)}
           />
         </Field>
         )}
-
-        {/* 3. Store / Hall Name */}
-        {!isDelivery && (
-        <Field label="Store / Hall Name" full>
-          <input value={donorName}
-                 onChange={(e) => { touchedRef.current.donor = true; setDonor(e.target.value); typed('name', e.target.value); }}
-                 placeholder="e.g. Kroger Airmont, Bites Cafe, Chabad Center"
-                 className={inputCls} />
-          <div className="text-[11.5px] text-muted italic mt-1">
-            Only fill this if it's actually a store, business, or hall — this name is sent to volunteers.
-            For individual donors, use Contact Name instead.
-          </div>
-        </Field>
+        {!isDelivery && showDriverName && (
+          <label data-driver-name className="col-span-2 -mt-1 flex items-center gap-2">
+            <span className="shrink-0 text-[12px] font-bold text-muted">Name drivers see</span>
+            <input value={donorName}
+                   onChange={(e) => { touchedRef.current.donor = true; setDonor(e.target.value); }}
+                   placeholder={String(selectedStore?.name ?? '')}
+                   className={cx(inputCls, '!py-1.5 !text-[13px]')} />
+          </label>
         )}
 
         {/* 4. Contact Name / Contact Phone (one row) */}
@@ -4218,66 +4605,50 @@ export function QuickPickupModal({ pickup, duplicateFrom, onClose, onDone, title
           </div>
         </div>
 
-        {/* 6. Pickup Details (was Food Description) */}
-        <Field label="Pickup Details" full>
+        {/* 6. Pickup Details. Dec 25 Yakov (owner-approved layout): "drivers see" tag; Small pickup and
+                Drivers needed are tap buttons right under it (were their own big fields). */}
+        <Field label={<>Pickup details<SeeTag /></>} full>
           <textarea rows={2} value={foodDescription}
                     onChange={(e) => { touchedRef.current.food = true; setFood(e.target.value); }}
-                    placeholder='e.g. "8 catering trays, mostly chicken & rice"' className={inputCls} />
+                    placeholder='What food? e.g. "8 trays, chicken & rice"' className={inputCls} />
         </Field>
+        {/* Nov 10 client: only "Small pickup" (ticked = the driver text says "Small pickup from …"); an old
+            pickup marked large keeps its value. Drivers needed 1-5, as before (4+ shows − / +). */}
+        <div className="col-span-2 -mt-1 flex flex-wrap items-center gap-2" data-pickup-chips>
+          <button type="button" data-small-pickup aria-pressed={size === 'small'}
+                  title={'Only for: 1 seltzer-size box, or 4 9×13 pans, or 2 roasters, or 2 containers. Anything more, leave it off. The driver text says "Small pickup from …".'}
+                  onClick={() => setSize(size === 'small' ? null : 'small')} className={chipCls(size === 'small')}>
+            {size === 'small' ? '✓ Small pickup' : 'Small pickup'}
+          </button>
+          {[1, 2, 3].map((n) => (
+            <button key={n} type="button" aria-pressed={slotsCapacity === n} onClick={() => setSlots(n)} className={chipCls(slotsCapacity === n)}>
+              {n} driver{n === 1 ? '' : 's'}
+            </button>
+          ))}
+          <button type="button" aria-pressed={slotsCapacity >= 4} onClick={() => setSlots((v) => Math.max(4, v))} className={chipCls(slotsCapacity >= 4)}>4+</button>
+          {slotsCapacity >= 4 && (
+            <span className="inline-flex items-center gap-2" data-slots-stepper>
+              <button type="button" aria-label="One driver less" onClick={() => setSlots((n) => Math.max(1, n - 1))}
+                      className="haptic grid h-8 w-8 place-items-center rounded-full border border-line bg-paper text-muted hover:bg-cream">−</button>
+              <span className="font-display font-bold text-[18px] text-forest w-5 text-center">{slotsCapacity}</span>
+              <button type="button" aria-label="One driver more" onClick={() => setSlots((n) => Math.min(5, n + 1))}
+                      className="haptic grid h-8 w-8 place-items-center rounded-full border border-line bg-paper text-forest hover:bg-cream">+</button>
+              <span className="text-[12px] text-muted">drivers</span>
+            </span>
+          )}
+        </div>
 
-        {/* Nov 6 client: which caterer (mainly one-time / event pickups). Prints on the kiosk labels. */}
-        <Field label="Caterer (optional)" full hint="If the food is from a caterer. It prints on the food labels at the center.">
+        {/* Nov 6 client: which caterer (mainly one-time / event pickups). Prints on the kiosk labels. Dec 25 Yakov: no hint line. */}
+        <Field label="Caterer (prints on labels)" full>
           <input value={caterer} onChange={(e) => setCaterer(e.target.value)} maxLength={120} list="caterer-names"
-                 placeholder='e.g. "Gourmet Glatt"' className={inputCls} data-caterer autoComplete="off" />
+                 placeholder="e.g. Gourmet Glatt" className={inputCls} data-caterer autoComplete="off" />
           <datalist id="caterer-names">
             {(catererNames.data?.data ?? []).map((n) => <option key={n} value={n} />)}
           </datalist>
         </Field>
 
-        {/* 6b. Aug 26 client: optional size marker — Small/Large. Both may
-                stay unchecked; not required. Click a selected chip to unset. */}
-        <Field label="Size — optional" full>
-          <div className="flex gap-2">
-            {(['small', 'large'] as const).map((opt) => {
-              const on = size === opt;
-              return (
-                <button key={opt} type="button"
-                        onClick={() => setSize(on ? null : opt)}
-                        className={cx(
-                          'rounded-[999px] border-[2px] px-4 py-1.5 text-[13px] font-bold transition',
-                          on
-                            ? 'bg-forest text-paper border-forest'
-                            : 'bg-paper text-ink border-line hover:border-forest',
-                        )}>
-                  {opt === 'small' ? 'Small' : 'Large'}
-                </button>
-              );
-            })}
-            {size !== null && (
-              <button type="button" onClick={() => setSize(null)}
-                      className="text-[11.5px] text-muted underline underline-offset-2 ml-1">
-                clear
-              </button>
-            )}
-          </div>
-        </Field>
-
-        {/* 7. Drivers Needed */}
-        <Field label="Drivers Needed" full>
-          <div className="flex items-center gap-3">
-            <button type="button" onClick={() => setSlots((n) => Math.max(1, n - 1))}
-                    className="haptic grid h-9 w-9 place-items-center rounded-full border border-line bg-paper text-muted hover:bg-cream">−</button>
-            <span className="font-display font-bold text-[20px] text-forest w-6 text-center">{slotsCapacity}</span>
-            <button type="button" onClick={() => setSlots((n) => Math.min(5, n + 1))}
-                    className="haptic grid h-9 w-9 place-items-center rounded-full border border-line bg-paper text-forest hover:bg-cream">+</button>
-            <span className="text-[12px] text-muted">
-              {slotsCapacity === 1 ? 'single-driver pickup' : `${slotsCapacity}-driver pickup`}
-            </span>
-          </div>
-        </Field>
-
         {/* 8. Assign Driver(s) — one picker per slot */}
-        <Field label={editing && ['completed', 'delivered', 'missed'].includes(String(pickup?.status ?? '').toLowerCase()) ? 'Driver who did it' : 'Assign Driver(s) — optional'} full>
+        <Field label={editing && ['completed', 'delivered', 'missed'].includes(String(pickup?.status ?? '').toLowerCase()) ? 'Driver who did it' : 'Assign driver — optional'} full>{/* Dec 25 Yakov */}
           {/* Oct 28 client (Yakov): a closed pickup — the driver picked here gets the credit; no texts. */}
           {editing && ['completed', 'delivered', 'missed'].includes(String(pickup?.status ?? '').toLowerCase()) && (
             <div data-testid="closed-driver-hint" className="mb-1.5 text-[11.5px] text-forest font-semibold">
@@ -4298,26 +4669,27 @@ export function QuickPickupModal({ pickup, duplicateFrom, onClose, onDone, title
         </Field>
 
         {/* 9. Instructions for Volunteer (driver-facing) */}
-        <Field label={isDelivery ? 'Notes for the driver (shown only after they take it)' : 'Instructions for Volunteer — optional'} full>{/* Oct 14 client */}
-          <textarea rows={3} value={pickupInstructions}
-                    onChange={(e) => { touchedRef.current.pi = true; setPI(e.target.value); }}
-                    placeholder='e.g. "Loading dock on the side. Ring the bell twice. Gate code 4567."'
-                    className={inputCls} />
-          <div className="text-[11.5px] text-muted italic mt-1">
-            {isDelivery ? 'Only the driver who takes the delivery sees this (and the family\'s address and phone).' : 'Shown to the volunteer — access notes, gate codes, and anything the driver needs to know.'}
+        {/* 9. Dec 25 Yakov (owner-approved layout): Notes — "For the driver" and "Office only" side by side
+                (stacked on a phone). Still two boxes, so office notes never reach drivers. */}
+        <div className="col-span-2" data-notes>
+          <div className="text-[10.5px] font-extrabold uppercase tracking-[.05em] text-muted">Notes</div>
+          <div className="mt-1.5 grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <label className="block">
+              <span className="text-[12px] font-bold text-ink">{isDelivery ? 'For the driver (only after they take it)' : 'For the driver'}</span><SeeTag />
+              <textarea rows={3} value={pickupInstructions}
+                        onChange={(e) => { touchedRef.current.pi = true; setPI(e.target.value); }}
+                        placeholder={isDelivery ? 'Only the driver who takes it sees this' : 'Gate code, where to park…'}
+                        className={cx(inputCls, 'mt-1.5')} />
+            </label>
+            <label className="block">
+              <span className="text-[12px] font-bold text-ink">Office only</span><SeeTag never />
+              <textarea rows={3} value={notes}
+                        onChange={(e) => setNotes(e.target.value)}
+                        placeholder="Private office note…"
+                        className={cx(inputCls, 'mt-1.5 !bg-cream/70')} />
+            </label>
           </div>
-        </Field>
-
-        {/* 9b. Internal Office Notes (admin only — never sent to volunteers) */}
-        <Field label="Internal Office Notes — optional" full>
-          <textarea rows={2} value={notes}
-                    onChange={(e) => setNotes(e.target.value)}
-                    placeholder='Private notes for the office only.'
-                    className={inputCls} />
-          <div className="text-[11.5px] text-muted italic mt-1">
-            Admin only — never sent to volunteers.
-          </div>
-        </Field>
+        </div>
 
         {/* Status (edit-only) — remains here so admins can still change lifecycle. */}
         {editing && (
@@ -4331,7 +4703,8 @@ export function QuickPickupModal({ pickup, duplicateFrom, onClose, onDone, title
       </div>
 
       {/* 10. Send to drivers — checkbox gate + inline group selector */}
-      {!editing && groupList.length > 0 && (
+      {/* Dec 27: shows even while the groups load (it was hidden, yet "Text drivers now" stayed ticked) */}
+      {!editing && (
         <div className="mt-4 rounded-[12px] border border-forest/30 bg-forest-soft/40 px-3 py-2.5">
           {/* Oct 12 client: unticked = texted at the top of the hour before its time; its hour has come = right away. */}
           {textSlot?.now ? (
@@ -4353,7 +4726,7 @@ export function QuickPickupModal({ pickup, duplicateFrom, onClose, onDone, title
               {textSlot ? `Texted to drivers at ${textSlot.label}, the top of the hour before its time.` : 'Texted to drivers at the top of the hour before its time.'} Drivers see it any time they text PICKUPS.
             </div>
           )}
-          {sendToDrivers && (
+          {sendToDrivers && !(textSlot?.now && noTextNow) && groupList.length > 0 && (
             <div className="mt-2 flex items-center gap-2 pl-6">
               <span className="text-[11.5px] text-muted shrink-0">Send to</span>
               <select value={smsGroupId === '' ? '' : String(smsGroupId)}
@@ -4395,42 +4768,50 @@ export function QuickPickupModal({ pickup, duplicateFrom, onClose, onDone, title
               </select>
             </Field>
             <Field label="Keep offering to drivers for">
-              <select value={offerHours} onChange={(e) => setOfferHours(e.target.value)} className={inputCls}>
+              {/* Dec 2 client: "Make custom option here" — "Other…" lets you type the hours (6 to 168 = one week). */}
+              <select value={offerCustom ? 'custom' : offerHours}
+                      onChange={(e) => { if (e.target.value === 'custom') { setOfferCustom(true); setOfferHM(offerHours && Number.isInteger(Number(offerHours)) ? offerHours : offerCH || '6', offerHours && Number.isInteger(Number(offerHours)) ? '0' : offerCM); } else { setOfferCustom(false); setOfferHours(e.target.value); } }}
+                      className={inputCls}>
                 <option value="">6 hours after the pickup time (standard)</option>
                 {/* Oct 6 client: no choices shorter than the standard 6 hours (an older pickup's own value still shows). */}
-                {[...new Set([8, 10, 12, 24, ...(offerHours && !['8', '10', '12', '24'].includes(offerHours) ? [Number(offerHours)] : [])])].sort((a, b) => a - b)
+                {[...new Set([8, 10, 12, 24, ...(offerHours && !offerCustom && Number.isInteger(Number(offerHours)) && !['8', '10', '12', '24'].includes(offerHours) ? [Number(offerHours)] : [])])].sort((a, b) => a - b)
                   .map((h) => <option key={h} value={String(h)}>{h} {h === 1 ? 'hour' : 'hours'} after the pickup time</option>)}
+                <option value="custom">Other… (type hours and minutes)</option>
               </select>
+              {offerCustom && (
+                <div className="mt-1.5" data-offer-custom>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <input type="number" inputMode="numeric" min={0} max={168} step={1} value={offerCH}
+                           onChange={(e) => setOfferHM(e.target.value, offerCM)}
+                           aria-label="Hours" className={cx(inputCls, '!w-20')} />
+                    <span className="text-[13px] text-muted">hours</span>
+                    <input type="number" inputMode="numeric" min={0} max={59} step={5} value={offerCM}
+                           onChange={(e) => setOfferHM(offerCH, e.target.value)}
+                           aria-label="Minutes" className={cx(inputCls, '!w-20')} />
+                    <span className="text-[13px] text-muted">minutes after the pickup time</span>
+                  </div>
+                  <div className={cx('mt-1 text-[12px]', offerTooShort ? 'text-clay font-bold' : 'text-muted')}>
+                    {offerTooShort ? 'At least 5 minutes.' : 'E.g. 0 hours 45 minutes, or 1 hour 10 minutes. Up to 168 hours (one week).'}
+                  </div>
+                </div>
+              )}
             </Field>
           </div>
         )}
       </div>
 
-      {/* Oct 12 client: "Form submitted by" — who filled out this form. */}
-      <div className="mt-4" data-field="pickup-subby">
+      {/* Oct 12 client: "Form submitted by" — who filled out this form.
+          Dec 2 Yakov Taub: not asked any more; the server saves the login's name. */}
+      {false && <div className="mt-4" data-field="pickup-subby">
         <div className={cx('text-[12px] font-bold mb-1.5', miss.err('pickup-subby') ? 'text-clay' : 'text-ink')}>Form submitted by{!editing && <span className="text-clay"> *</span>}</div>
         <div className={cx(miss.err('pickup-subby') && MISSING_RING)}>
         <SubmittedByRow value={subBy} onChange={setSubBy}
                         savedNote={editing && !parseSubmittedBy(pickup.submitted_by).choice ? (submittedByLabel(pickup.submitted_by) || null) : null} />
         </div>
         <FieldError msg={miss.err('pickup-subby')} />
-      </div>
+      </div>}
 
-      {/* xyz122: test / dry-run toggle — office coordinators tick this to
-          create a pickup that will NEVER be broadcast to real drivers.
-          Only shown on the CREATE surface (not edit). */}
-      {!editing && (
-        <label className="mt-4 flex items-start gap-2 rounded-[10px] border border-amber/40 bg-amber/10 px-3 py-2 cursor-pointer">
-          <input type="checkbox" checked={isTest} onChange={(e) => setIsTest(e.target.checked)}
-                 className="mt-0.5 accent-amber h-4 w-4" />
-          <span>
-            <span className="text-[12.5px] font-bold text-ink">🧪 Test pickup (won't send SMS or appear to drivers)</span>
-            <span className="block text-[11px] text-muted mt-0.5">
-              Runs the create + broadcast pipeline end-to-end but logs the intended message body to <b>/admin/test-broadcasts</b> instead of texting real drivers. Use for QA — the pickup stays on the board with a TEST badge but never reaches drivers.
-            </span>
-          </span>
-        </label>
-      )}
+      {/* Dec 25 Yakov: the "🧪 Test pickup" box is removed from the form (Admin → test broadcasts page stays). */}
 
       {miss.summary && <p className="text-clay text-[12px] font-bold mt-3">{miss.summary}</p>}
       {(save.error || del.error) && <p className="text-clay text-[12px] mt-3">{((save.error || del.error) as Error).message}</p>}
@@ -4446,7 +4827,7 @@ export function QuickPickupModal({ pickup, duplicateFrom, onClose, onDone, title
         </div>
       )}
       <div className="flex items-center justify-between mt-4">
-        {editing ? (
+        {editing && isOfficeOnly() ? ( /* Dec 22: office only (server refuses dispatchers) */
           <button onClick={() => { void uiConfirm(`Delete this pickup? This removes it and any driver assignments.`).then((ok) => { if (ok) { del.mutate(); } }); }}
                   className="haptic flex items-center gap-1.5 text-clay text-[12.5px] font-bold border border-clay/40 px-3 py-2 rounded-[10px] hover:bg-clay-soft">
             <Trash2 size={13} /> {del.isPending ? 'Deleting…' : 'Delete pickup'}
@@ -4474,6 +4855,8 @@ export function QuickPickupModal({ pickup, duplicateFrom, onClose, onDone, title
               // Trigger auto-fill by resetting touched flags where the user hasn't
               // typed anything yet, then set the supplier id.
               if (!donorName) touchedRef.current.donor = false;
+              // Dec 25 Yakov: one Store / Hall box — the new store's name is the name drivers see.
+              if (created.name) { setDonor(String(created.name)); autoRef.current.donor = String(created.name); touchedRef.current.donor = false; }
               if (!pickupAddress) touchedRef.current.addr = false;
               if (!contactName) touchedRef.current.cn = false;
               if (!contactPhone) touchedRef.current.cp = false;
@@ -4488,65 +4871,74 @@ export function QuickPickupModal({ pickup, duplicateFrom, onClose, onDone, title
   );
 }
 
-/**
- * Supplier picker used inside the Pickup form. Same behavior as
- * SupplierCombobox but adds a persistent "+ Add new supplier" row at the
- * top of the dropdown that fires `onAddNew` — the parent opens an inline
- * SupplierForm and auto-selects the created row on success.
- */
-function SupplierComboboxWithAdd({ suppliers, value, onChange, onAddNew }: {
-  suppliers: any[]; value: number | ''; onChange: (v: number | '') => void; onAddNew: () => void;
+// Dec 25 Yakov: "Store" and "Store / Hall Name" in one box (was SupplierComboboxWithAdd + a name box).
+// Pick a saved store, or just type a name that isn't saved (a one-time name; it's the name drivers see).
+// "+ Add new store" stays at the top of the list. Arrow keys + Enter pick a store (Oct 16 client).
+function StoreHallCombobox({ suppliers, value, name, onPick, onTypeName, onAddNew }: {
+  suppliers: any[]; value: number | ''; name: string;
+  onPick: (id: number) => void; onTypeName: (v: string) => void; onAddNew: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState('');
-  // Oct 11 client: ids come from the API as strings — compare as numbers (the box showed empty).
+  // Oct 11 client: ids come from the API as strings — compare as numbers.
   const selected = suppliers.find((s) => Number(s.id) === value);
-  const displayValue = open ? q : (selected ? `${selected.name}${selected.city ? ` · ${selected.city}` : ''}` : '');
+  const text = selected ? String(selected.name ?? '') : name;
   const list = useMemo(() => {
     const t = q.trim().toLowerCase();
     const all = suppliers.filter((s: any) => !!s?.name);
     if (!t) return all.slice(0, 200);
     return all.filter((s: any) => `${s.name} ${s.city ?? ''}`.toLowerCase().includes(t)).slice(0, 60);
   }, [q, suppliers]);
-  // Oct 16 client: arrow keys + Enter pick a store (Enter used to leave only the typed letters).
+  const typedName = q.trim();
+  const exact = typedName ? list.find((s: any) => String(s.name).trim().toLowerCase() === typedName.toLowerCase()) : undefined;
   const [hi, setHi] = useState(-1);
+  const pick = (id: number, el?: HTMLInputElement) => { onPick(id); setOpen(false); setQ(''); setHi(-1); el?.blur(); };
   function onKey(e: React.KeyboardEvent<HTMLInputElement>) {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault(); setOpen(true);
       setHi((h) => moveHighlight(h, e.key === 'ArrowDown' ? 1 : -1, list.length));
     } else if (e.key === 'Enter' && open) {
       e.preventDefault();
-      const i = enterPickIndex(hi, list.length, q);
-      if (i >= 0) { onChange(Number(list[i].id)); setOpen(false); setQ(''); setHi(-1); (e.target as HTMLInputElement).blur(); }
+      // A highlighted store, the store with exactly this name, or the only match; otherwise the typed name stays.
+      const row = hi >= 0 && hi < list.length ? list[hi] : exact ?? (typedName && list.length === 1 ? list[0] : undefined);
+      if (row) pick(Number(row.id), e.target as HTMLInputElement);
+      else { setOpen(false); setHi(-1); (e.target as HTMLInputElement).blur(); }
     } else if (e.key === 'Escape' && open) {
       e.preventDefault(); e.stopPropagation(); setOpen(false); setQ(''); setHi(-1);
     }
   }
   return (
-    <div className="relative flex-1">
-      <input value={displayValue}
-             onFocus={() => { setOpen(true); setQ(''); setHi(-1); }}
-             onChange={(e) => { setOpen(true); setQ(e.target.value); setHi(-1); }}
+    <div className="relative flex-1" data-store-hall>
+      <input value={text}
+             onFocus={(e) => { setOpen(true); setQ(selected ? '' : name); setHi(-1); if (selected) e.currentTarget.select(); }}
+             onChange={(e) => { onTypeName(e.target.value); setOpen(true); setQ(e.target.value); setHi(-1); }}
              onKeyDown={onKey}
              onBlur={() => setTimeout(() => setOpen(false), 200)}
-             placeholder="Type to search suppliers, or add a new one"
-             className={inputCls + ' w-full'} />
+             placeholder="Pick a saved store, or type a store / hall name (not a person)"
+             className={inputCls + ' w-full' + (selected && !open ? ' pr-36' : '')} />
+      {selected && !open && (
+        <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 max-w-[45%] truncate rounded-full bg-sage px-2 py-0.5 text-[10.5px] font-bold text-forest">
+          ✓ Saved store{selected.city ? ` · ${selected.city}` : ''}
+        </span>
+      )}
       {open && (
         <div className="absolute z-30 left-0 right-0 mt-1 max-h-[280px] overflow-y-auto rounded-[10px] border border-line bg-paper shadow-lift">
           <button type="button"
                   onMouseDown={(e) => { e.preventDefault(); setOpen(false); setQ(''); onAddNew(); }}
                   className="w-full text-left px-3 py-2 text-[13px] font-bold text-forest bg-sage/30 hover:bg-sage/50 border-b border-line flex items-center gap-1.5">
-            <Plus size={13} /> Add new supplier
+            <Plus size={13} /> Add new store
           </button>
-          <button type="button"
-                  onMouseDown={(e) => { e.preventDefault(); onChange(''); setOpen(false); setQ(''); }}
-                  className="w-full text-left px-3 py-2 text-[13px] font-bold text-muted hover:bg-cream/60 border-b border-line">
-            — One-time donor (not in list) —
-          </button>
+          {!selected && typedName && !exact && (
+            <button type="button" data-use-typed
+                    onMouseDown={(e) => { e.preventDefault(); setOpen(false); setQ(''); setHi(-1); }}
+                    className="w-full text-left px-3 py-2 text-[13px] text-ink hover:bg-cream/60 border-b border-line">
+              Use “{typedName}” <span className="text-muted">(not a saved store)</span>
+            </button>
+          )}
           {list.map((s: any, i: number) => (
             <button key={s.id} type="button"
                     ref={i === hi ? (el) => el?.scrollIntoView({ block: 'nearest' }) : undefined}
-                    onMouseDown={(e) => { e.preventDefault(); onChange(Number(s.id)); setOpen(false); setQ(''); }}
+                    onMouseDown={(e) => { e.preventDefault(); pick(Number(s.id)); }}
                     className={cx('w-full text-left px-3 py-2 text-[13.5px] hover:bg-cream/60 border-b border-line last:border-b-0',
                                   i === hi && 'bg-cream/80 ring-2 ring-inset ring-forest/40',
                                   Number(s.id) === value && 'bg-sage/40 font-bold')}>
@@ -4554,7 +4946,7 @@ function SupplierComboboxWithAdd({ suppliers, value, onChange, onAddNew }: {
             </button>
           ))}
           {list.length === 0 && (
-            <div className="px-3 py-3 text-[12.5px] text-muted">No matches. Try fewer letters or add a new supplier above.</div>
+            <div className="px-3 py-3 text-[12.5px] text-muted">No saved store with that name. The name you typed is used for this pickup.</div>
           )}
         </div>
       )}
@@ -4643,7 +5035,7 @@ export function RegistrationLinkCard({ kind }: { kind: LinkKind }) {
   }
   const label =
     kind === 'volunteer' ? 'Share this link with prospective drivers — they fill out the volunteer questionnaire and the entry lands in this list.' :
-    kind === 'supplier'  ? 'Share this link with prospective donor stores — they fill out the supplier questionnaire and the entry lands in this list.' :
+    kind === 'supplier'  ? 'Share this link with prospective donor stores — they fill out the store questionnaire and the entry lands in this list.' :
     kind === 'one-time-pickup' ? 'Share this link with someone with food ready right now — they fill in the details and the pickup appears in the portal as pending.' :
                                  'Share this link with a donor who can give consistently — they pick days + time and the steady template appears as pending.';
   const accent =
@@ -4658,7 +5050,7 @@ export function RegistrationLinkCard({ kind }: { kind: LinkKind }) {
                                  'bg-sky';
   const heading =
     kind === 'volunteer' ? 'Volunteer sign-up link' :
-    kind === 'supplier'  ? 'Supplier sign-up link' :
+    kind === 'supplier'  ? 'Store sign-up link' :
     kind === 'one-time-pickup' ? 'One-time pickup link' :
                                  'Steady pickup link';
   return (
@@ -4800,7 +5192,7 @@ const SHIFT_SLOTS: Array<{ key: 'morning' | 'afternoon' | 'evening'; label: stri
   { key: 'evening',   label: 'Evening',   startHour: 17, endHour: 24, defaultHour: 17 },
 ];
 function slotForShift(sh: any): 'morning' | 'afternoon' | 'evening' | null {
-  const h = new Date(sh.starts_at).getHours();
+  const h = nyHourOf(sh.starts_at); // Dec 24 bug: New York time
   for (const s of SHIFT_SLOTS) if (h >= s.startHour && h < s.endHour) return s.key;
   return null;
 }
@@ -4820,7 +5212,7 @@ export function ShiftsPanel() {
   const [showNew, setShowNew] = useState(false);
   const [prefillStart, setPrefillStart] = useState<string | null>(null);
   const [editShift, setEditShift] = useState<any | null>(null);
-  const [weekAnchor, setWeekAnchor] = useState<Date>(() => startOfWeek(new Date()));
+  const [weekAnchor, setWeekAnchor] = useState<Date>(() => startOfWeek(nyTodayLocal()));
   const list = useQuery({ queryKey: ['shifts'], queryFn: () => shiftsApi.list(), refetchInterval: 30_000 });
   const actMut = useMutation({
     mutationFn: ({ id, action }: { id: number; action: 'sign-in' | 'sign-out' }) => shiftsApi.action(id, action),
@@ -4850,9 +5242,9 @@ export function ShiftsPanel() {
   const weekShifts = useMemo(() => {
     const map = new Map<string, any[]>();
     for (const s of (list.data?.data ?? [])) {
-      const startsMs = new Date(s.starts_at).getTime();
-      if (startsMs < weekAnchor.getTime() || startsMs >= weekEnd.getTime()) continue;
-      const dateKey = localDateKey(new Date(s.starts_at)); // LOCAL day, not UTC
+      // Dec 24 bug: the shift's New York day (was the phone's own day).
+      const dateKey = nyDayOf(s.starts_at);
+      if (!dateKey || dateKey < localDateKey(weekAnchor) || dateKey >= localDateKey(weekEnd)) continue;
       const slot = slotForShift(s);
       if (!slot) continue;
       const k = `${dateKey}|${slot}`;
@@ -4931,7 +5323,7 @@ export function ShiftsPanel() {
           <div className="flex items-center gap-1.5">
             <button onClick={() => { const d = new Date(weekAnchor); d.setDate(d.getDate() - 7); setWeekAnchor(d); }}
                     className="haptic text-[12.5px] font-bold border border-line rounded-[8px] px-2 py-1 hover:bg-cream/60">◀</button>
-            <button onClick={() => setWeekAnchor(startOfWeek(new Date()))}
+            <button onClick={() => setWeekAnchor(startOfWeek(nyTodayLocal()))}
                     className="haptic text-[12px] font-bold border border-line rounded-[8px] px-2.5 py-1 hover:bg-cream/60">This week</button>
             <button onClick={() => { const d = new Date(weekAnchor); d.setDate(d.getDate() + 7); setWeekAnchor(d); }}
                     className="haptic text-[12.5px] font-bold border border-line rounded-[8px] px-2 py-1 hover:bg-cream/60">▶</button>
@@ -5465,23 +5857,18 @@ function EditShiftForm({ shift, onDone, onCancelForm, onDeleted }: {
   const vols = useQuery({ queryKey: ['admin-volunteers'], queryFn: () => api<{ data: any[] }>('/api/volunteers?limit=500') });
   // Oct 14 client: shifts are for current dispatchers only (others were junk on the list).
   const roster = useQuery({ queryKey: ['dispatcher-roster'], queryFn: () => dispatchers.list(), refetchInterval: 60_000 });
-  const initStart = new Date(shift.starts_at);
-  const initEnd   = new Date(shift.ends_at);
-  const toLocalDT = (d: Date) => {
-    // yyyy-MM-ddTHH:mm for datetime-local input
-    const pad = (n: number) => String(n).padStart(2, '0');
-    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-  };
+  // Dec 24 bug: the boxes show and save New York time (was the phone's own clock).
+  const toLocalDT = (iso: string) => nyWallAt(iso).replace(' ', 'T');
   const [volunteerId, setVid]   = useState<number | ''>(shift.volunteer_id ?? '');
-  const [startsAt, setStartsAt] = useState(toLocalDT(initStart));
-  const [endsAt,   setEndsAt]   = useState(toLocalDT(initEnd));
+  const [startsAt, setStartsAt] = useState(toLocalDT(shift.starts_at));
+  const [endsAt,   setEndsAt]   = useState(toLocalDT(shift.ends_at));
   const [notes,    setNotes]    = useState<string>(shift.notes ?? '');
   const [err, setErr] = useState<string | null>(null);
   const patchMut = useMutation({
     mutationFn: () => shiftsApi.update(Number(shift.id), {
       volunteerId: volunteerId ? Number(volunteerId) : undefined,
-      startsAt: new Date(startsAt).toISOString(),
-      endsAt:   new Date(endsAt).toISOString(),
+      startsAt: nyInputToIso(startsAt),
+      endsAt:   nyInputToIso(endsAt),
       notes: notes.trim() || null,
     }),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['shifts'] }); onDone(); },
@@ -5557,25 +5944,27 @@ function NewShiftForm({ prefillStart, onDone, onCancel }: { prefillStart?: strin
   // Prefill from calendar cell (a specific date+time). We use that to guess
   // both a good dayOfWeek (for steady) and startsAt/endsAt (for once).
   const prefill = prefillStart ? new Date(prefillStart) : null;
-  const [dayOfWeek, setDow] = useState<number>(prefill ? prefill.getDay() : new Date().getDay());
+  // Nov 10 client: "someone wants to dispatch every day 7 to 11 p.m., Sunday to Thursday" — tick several days at once.
+  const [days, setDays] = useState<number[]>([prefill ? prefill.getDay() : new Date(`${nyToday()}T12:00:00`).getDay()]);
+  const toggleDay = (i: number) => setDays((d) => (d.includes(i) ? d.filter((x) => x !== i) : [...d, i].sort((a, b) => a - b)));
   const [startTime, setStartTime] = useState<string>(() => {
     if (prefill) return `${String(prefill.getHours()).padStart(2, '0')}:${String(prefill.getMinutes()).padStart(2, '0')}`;
     return '09:00';
   });
   const [endTime, setEndTime] = useState<string>(() => {
-    const base = prefill ? new Date(prefill) : new Date(Date.now() + 4 * 60 * 60 * 1000);
-    if (prefill) base.setHours(base.getHours() + 4);
+    if (!prefill) return nyHmOf(Date.now() + 4 * 60 * 60 * 1000); // Dec 24 bug: New York time
+    const base = new Date(prefill);
+    base.setHours(base.getHours() + 4);
     return `${String(base.getHours()).padStart(2, '0')}:${String(base.getMinutes()).padStart(2, '0')}`;
   });
   const [startsAt, setStartsAt] = useState<string>(() => {
     if (prefillStart) return prefillStart;
-    const d = new Date(Date.now() + 60 * 60 * 1000);
-    const p = (n: number) => String(n).padStart(2, '0');
-    return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+    return nyWallAt(Date.now() + 60 * 60 * 1000).replace(' ', 'T'); // Dec 24 bug: New York time
   });
   const [endsAt, setEndsAt] = useState<string>(() => {
-    const base = prefillStart ? new Date(prefillStart) : new Date(Date.now() + 3 * 60 * 60 * 1000);
-    if (prefillStart) base.setHours(base.getHours() + 4);
+    if (!prefillStart) return nyWallAt(Date.now() + 3 * 60 * 60 * 1000).replace(' ', 'T'); // Dec 24 bug: New York time
+    const base = new Date(prefillStart);
+    base.setHours(base.getHours() + 4);
     const p = (n: number) => String(n).padStart(2, '0');
     return `${base.getFullYear()}-${p(base.getMonth()+1)}-${p(base.getDate())}T${p(base.getHours())}:${p(base.getMinutes())}`;
   });
@@ -5584,20 +5973,28 @@ function NewShiftForm({ prefillStart, onDone, onCancel }: { prefillStart?: strin
   const roster = useQuery({ queryKey: ['dispatcher-roster'], queryFn: () => dispatchers.list(), refetchInterval: 60_000 }); // Oct 14 client
   const DOW_LABELS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
   const save = useMutation({
-    mutationFn: () => mode === 'steady'
-      ? shiftsApi.create({
-          volunteerId: Number(volunteerId),
-          isSteady: true,
-          dayOfWeek,
-          startTime,
-          endTime,
-          notes: notes.trim() || null,
-        })
+    mutationFn: async () => mode === 'steady'
+      ? (async () => {
+          // one weekly shift per ticked day; a day the person already has is skipped
+          const bad: string[] = [];
+          let made = 0;
+          for (const d of days) {
+            try {
+              await shiftsApi.create({ volunteerId: Number(volunteerId), isSteady: true, dayOfWeek: d, startTime, endTime, notes: notes.trim() || null });
+              made++;
+            } catch (e) {
+              const m = (e as Error).message || '';
+              if (!/already has/i.test(m)) bad.push(`${DOW_LABELS[d]}: ${m}`);
+            }
+          }
+          if (bad.length) throw new Error(`${made ? `Saved ${made} day${made === 1 ? '' : 's'}, but ` : ''}${bad.join(' · ')}`);
+          return { data: null };
+        })()
       : shiftsApi.create({
           volunteerId: Number(volunteerId),
           isSteady: false,
-          startsAt: new Date(startsAt).toISOString(),
-          endsAt: new Date(endsAt).toISOString(),
+          startsAt: nyInputToIso(startsAt), // Dec 24 bug: New York time
+          endsAt: nyInputToIso(endsAt),
           notes: notes.trim() || null,
         }),
     onSuccess: onDone,
@@ -5625,12 +6022,18 @@ function NewShiftForm({ prefillStart, onDone, onCancel }: { prefillStart?: strin
         </Field>
         {mode === 'steady' ? (
           <>
-            <Field label="Day of week" full>
-              <select value={dayOfWeek} onChange={(e) => setDow(Number(e.target.value))} className={inputCls}>
+            <Field label="Days (tick all that apply)" full>
+              <div className="flex flex-wrap items-center gap-1.5" data-shift-days>
                 {DOW_LABELS.map((label, i) => (
-                  <option key={i} value={i}>{label}</option>
+                  <button key={i} type="button" onClick={() => toggleDay(i)} aria-pressed={days.includes(i)}
+                          className={cx('haptic min-w-[46px] text-[12.5px] font-bold px-2.5 py-1.5 rounded-[8px] border',
+                                        days.includes(i) ? 'bg-forest text-paper border-forest' : 'bg-paper text-ink border-line')}>
+                    {label.slice(0, 3)}
+                  </button>
                 ))}
-              </select>
+                <button type="button" onClick={() => setDays([0, 1, 2, 3, 4])} className="haptic text-[12px] font-bold text-forest underline ml-1">Sun–Thu</button>
+                <button type="button" onClick={() => setDays([0, 1, 2, 3, 4, 5, 6])} className="haptic text-[12px] font-bold text-forest underline">Every day</button>
+              </div>
             </Field>
             <Field label="Start time">
               <input type="time" value={startTime} onChange={(e) => setStartTime(e.target.value)} className={inputCls} />
@@ -5654,15 +6057,17 @@ function NewShiftForm({ prefillStart, onDone, onCancel }: { prefillStart?: strin
         </Field>
       </div>
       {mode === 'steady' && (
-        <p className="text-[11.5px] text-muted mt-2">Repeats every {DOW_LABELS[dayOfWeek]} at {fmtTime(startTime)}–{fmtTime(endTime)} until cancelled.</p>
+        <p className="text-[11.5px] text-muted mt-2">{days.length
+          ? <>Repeats every {days.length === 7 ? 'day' : days.map((d) => DOW_LABELS[d]).join(', ')} at {fmtTime(startTime)}–{fmtTime(endTime)} until cancelled.</>
+          : 'Pick at least one day.'}</p>
       )}
       {save.error && <p className="text-clay text-[12px] mt-3">{(save.error as Error).message}</p>}
       <div className="mt-4 flex justify-end gap-2">
         <Button size="sm" variant="plain" onClick={onCancel}>Cancel</Button>
         <Button size="sm" loading={save.isPending}
-                disabled={!volunteerId || !startsAt || !endsAt}
+                disabled={!volunteerId || !startsAt || !endsAt || (mode === 'steady' && !days.length)}
                 onClick={() => save.mutate()}>
-          Create shift
+          {mode === 'steady' && days.length > 1 ? `Create ${days.length} weekly shifts` : 'Create shift'}
         </Button>
       </div>
     </Modal>
@@ -6435,6 +6840,7 @@ export function SmsComposerPanel() {
     refetchInterval: 30_000,
   });
 
+  const composeRoles = usePersonRoles(); // Nov 10 Yakov: tags on the pick list
   const eligible = useMemo(() => (volunteers.data?.data ?? [])
     .filter((v: any) => !v.deletedAt && v.status !== 'inactive'), [volunteers.data]);
   const filtered = useMemo(() => {
@@ -6443,15 +6849,51 @@ export function SmsComposerPanel() {
     return eligible.filter((v: any) => `${v.firstName} ${v.lastName} ${v.phonePrimary ?? ''} ${v.locationArea ?? ''}`.toLowerCase().includes(hay));
   }, [eligible, q]);
   const recipientCount = recipientMode === 'all' ? eligible.length : selected.size;
+  // Nov 9 client: "How should this go out?" (text / WhatsApp / app) for Other SMS, now or scheduled.
+  const [sendHow, setSendHow] = useState<SendChoice>(DEFAULT_SEND_CHOICE);
+  const askHow = mode === 'other' && (confirmingSend?.kind === 'broadcast' || confirmingSend?.kind === 'schedule');
+  const pickedIds = recipientMode === 'specific' ? Array.from(selected).sort((a, b) => a - b) : null;
+  // Dec 10 client: "Send anyway" to people picked by name who are in their quiet time.
+  const [overrideQuiet, setOverrideQuiet] = useState(false);
+  useEffect(() => { if (!confirmingSend || confirmingSend.kind !== 'broadcast') setOverrideQuiet(false); }, [confirmingSend]);
+  const useOverride = overrideQuiet && pickedIds !== null && confirmingSend?.kind === 'broadcast';
+  // Dec 21 client (#5): a pickup text to drivers picked by name lists the ones who normally don't get
+  // pickup texts right now (away / app only / paused / quiet) and asks "include them?" before sending.
+  const pickAsk = mode === 'pickup' && pickedIds !== null && pickedIds.length > 0 && confirmingSend?.kind === 'broadcast';
+  const pickCheck = useQuery({
+    queryKey: ['sms-pick-check', pickedIds?.join(',') ?? ''],
+    queryFn: () => broadcast.pickCheck(pickedIds ?? []),
+    enabled: pickAsk,
+    staleTime: 15_000,
+    retry: false,
+  });
+  const pickHeld = pickAsk ? (pickCheck.data?.data?.held ?? []) : [];
+  const pickBlocked = pickAsk ? (pickCheck.data?.data?.blocked ?? []) : [];
+  const [includeHeld, setIncludeHeld] = useState<boolean | null>(null);
+  useEffect(() => { setIncludeHeld(null); }, [confirmingSend, pickedIds?.join(',')]);
+  const pickWaiting = pickAsk && (pickCheck.isLoading || pickCheck.isError || (pickHeld.length > 0 && includeHeld === null));
+  const sendPlan = useQuery({
+    queryKey: ['sms-broadcast-plan', pickedIds?.join(',') ?? 'all', useOverride],
+    queryFn: () => broadcast.smsBroadcastPlan(pickedIds ?? undefined, useOverride),
+    enabled: askHow,
+    staleTime: 30_000,
+    retry: false,
+  });
 
   const broadcastMut = useMutation({
     mutationFn: () => broadcast.smsBroadcast({
       body: body.trim(),
       volunteerIds: recipientMode === 'specific' ? Array.from(selected) : undefined,
+      sendHow, // Nov 9 client
+      kind: mode, // Nov 12 client: Other SMS = an announcement (office number, Past announcements)
+      ...(mode === 'other' && useOverride ? { overrideQuiet: true } : {}), // Dec 10 client
+      ...(mode === 'pickup' && pickHeld.length > 0 && includeHeld !== null // Dec 21 client (#5)
+        ? (includeHeld ? { includeHeld: true } : { skipIds: pickHeld.map((h) => h.id) }) : {}),
     }),
     onSuccess: (res: any) => {
       // Oct 14 client: a long send finishes in the background (texts go out one person at a time).
-      setFlash({ tone: 'ok', msg: res?.data?.background ? String(res.data.note ?? 'Still sending.') : `Sent to ${res?.data?.sent ?? '?'} · ${res?.data?.failed ? `${res.data.failed} failed` : 'all delivered'}` });
+      // Nov 9 client: + WhatsApp and app notifications.
+      setFlash({ tone: 'ok', msg: sentLine(res?.data) });
       setBody(''); setConfirmingSend(null);
     },
     onError: (e: Error) => { setFlash({ tone: 'err', msg: e.message }); setConfirmingSend(null); },
@@ -6466,6 +6908,7 @@ export function SmsComposerPanel() {
       // non-NY laptop would schedule drops offset by their tz delta from ET.
       // Force NY-local semantics via nyLocalInputToISO.
       sendAt: nyLocalInputToISO(scheduleAt),
+      ...(mode === 'other' ? { sendHow } : {}), // Nov 9 client
     }),
     onSuccess: () => {
       setFlash({ tone: 'ok', msg: `Scheduled for ${fmtDateTimeEastern(nyLocalInputToISO(scheduleAt))}` });
@@ -6496,6 +6939,7 @@ export function SmsComposerPanel() {
     schedule: (iso: string) => broadcast.scheduleSms({
       body: body.trim(), messageType: (mode === 'store' ? 'other' : mode) as 'pickup' | 'other',
       volunteerIds: recipientMode === 'specific' ? Array.from(selected) : undefined, sendAt: iso,
+      ...(mode === 'other' ? { sendHow } : {}), // Nov 9 client
     }),
     onScheduled: (label) => { setFlash({ tone: 'ok', msg: `Scheduled for ${label}` }); setBody(''); setConfirmingSend(null); qc.invalidateQueries({ queryKey: ['sms-scheduled'] }); },
     onError: () => { /* broadcastMut shows it */ },
@@ -6540,8 +6984,8 @@ export function SmsComposerPanel() {
   const ribbon = mode === 'pickup'
     ? { bg: 'bg-forest text-paper', label: 'Pickup SMS', sub: 'Part of the volunteer-dispatch flow. Reply-with-code parses back to a pickup.' }
     : mode === 'store'
-      ? { bg: 'bg-sky text-paper',    label: 'Store SMS',  sub: 'Message to the supplier/store\'s contact phone. Replies land in SMS Threads.' }
-      : { bg: 'bg-clay text-paper',   label: 'Other SMS',  sub: 'General office SMS. Replies land in SMS Threads, no pickup wiring.' };
+      ? { bg: 'bg-sky text-paper',    label: 'Store SMS',  sub: 'Message to the store\'s contact phone. Replies land in SMS Threads.' }
+      : { bg: 'bg-clay text-paper',   label: 'Other SMS',  sub: 'Announcements. Texts go from the office number, (845) 363-5323. Replies: 📣 Past announcements, below.' }; // Nov 12 client
 
   return (
     <div className={cx('space-y-3 rounded-[14px] overflow-hidden border',
@@ -6575,7 +7019,7 @@ export function SmsComposerPanel() {
           <div className="text-[11px] font-extrabold uppercase tracking-[.05em] text-muted">Store recipient(s)</div>
           <div className="rounded-[10px] border border-line bg-paper max-h-[240px] overflow-y-auto">
             <input value={q} onChange={(e) => setQ(e.target.value)}
-                   placeholder="Search suppliers by name, city, contact…"
+                   placeholder="Search stores by name, city, contact…"
                    className="w-full sticky top-0 z-10 bg-paper text-[13px] outline-none px-3 py-2 border-b border-line" />
             {(suppliers.data?.data ?? [])
               .filter((s: any) => s.contactPhone || s.contact_phone)
@@ -6633,9 +7077,16 @@ export function SmsComposerPanel() {
                                 recipientMode === 'specific' ? 'bg-forest text-paper border-forest' : 'bg-paper text-ink border-line')}>
             Pick individuals ({selected.size})
           </button>
+          {/* Nov 10 Yakov: pick by tag */}
+          <button onClick={() => setRecipientMode('specific')}
+                  className={cx('haptic text-[12px] font-bold px-3 py-1 rounded-full border',
+                                recipientMode === 'specific' ? 'bg-paper text-forest border-forest' : 'bg-paper text-ink border-line')}>
+            🏷️ Tagged drivers
+          </button>
         </div>
         {recipientMode === 'specific' && (
           <div className="rounded-[10px] border border-line bg-paper max-h-[220px] overflow-y-auto">
+            <TagPickRow drivers={eligible} selected={selected} onChange={setSelected} />
             <input value={q} onChange={(e) => setQ(e.target.value)}
                    placeholder="Search drivers by name / phone / area…"
                    className="w-full sticky top-0 z-10 bg-paper text-[13px] outline-none px-3 py-2 border-b border-line" />
@@ -6657,6 +7108,7 @@ export function SmsComposerPanel() {
                   <div className="flex-1 min-w-0">
                     <div className="font-bold text-[13px] truncate"><Name first={v.firstName} last={v.lastName} /></div>
                     <div className="text-[11px] text-muted truncate">{v.phonePrimary ? displayPhone(v.phonePrimary) : '—'} · {v.locationArea ?? 'no area'}</div>
+                    <RoleTags r={rolesOf(composeRoles.data?.data, v.id)} className="mt-0.5" />
                   </div>
                 </button>
               );
@@ -6758,10 +7210,15 @@ export function SmsComposerPanel() {
                       || (scheduleAt !== '' && Date.parse(nyLocalInputToISO(scheduleAt)) < Date.now())
                       || (scheduleAt !== '' && Date.parse(nyLocalInputToISO(scheduleAt)) > Date.now() + 30 * 24 * 60 * 60_000)}
                     className="w-full haptic text-[14px] font-extrabold bg-clay text-paper px-4 py-3 rounded-[10px] shadow-ctag disabled:opacity-50">
-              {scheduleAt
+              {mode === 'other'
+                ? `Next: choose how it goes out (${recipientCount} driver${recipientCount === 1 ? '' : 's'}) →`
+                : scheduleAt
                 ? `Schedule for ${fmtDateTimeEastern(nyLocalInputToISO(scheduleAt))} · ${recipientCount} driver${recipientCount === 1 ? '' : 's'}`
                 : `Send now to ${recipientCount} driver${recipientCount === 1 ? '' : 's'}`}
             </button>
+            {mode === 'other' && (
+              <div className="text-center text-[11.5px] text-muted">Nothing goes out yet. Next you choose text, WhatsApp or app.</div>
+            )}
           </div>
         )}
 
@@ -6783,6 +7240,7 @@ export function SmsComposerPanel() {
             {flash.msg}
           </div>
         )}
+        {mode === 'other' && <PastAnnouncements />}
       </div>
 
       {/* Confirmation modal — always reprints message type + recipient count
@@ -6818,17 +7276,65 @@ export function SmsComposerPanel() {
             </div>
           )}
           <pre className="text-[12px] bg-cream/60 p-3 rounded-[8px] whitespace-pre-wrap max-h-[280px] overflow-y-auto">{confirmingSend.body}</pre>
+          {pickAsk && pickCheck.isLoading && <div className="mt-2 text-[12px] text-muted">Checking the drivers you picked…</div>}
+          {pickAsk && pickCheck.isError && <div className="mt-2 text-[12px] text-red-700">Couldn't check the drivers you picked. Close and try again.</div>}
+          {pickAsk && (pickHeld.length > 0 || pickBlocked.length > 0) && (
+            // Dec 21 client (#5): say who normally wouldn't get it, and ask.
+            <div className="mt-3 rounded-[10px] border border-line bg-cream/60 px-3 py-2">
+              {pickHeld.length > 0 && (<>
+                <div className="text-[13px] font-extrabold">
+                  {pickHeld.length === 1 ? '1 driver you picked doesn’t' : `${pickHeld.length} drivers you picked don’t`} normally get pickup texts right now:
+                </div>
+                <ul className="mt-1 text-[12.5px] space-y-0.5">
+                  {pickHeld.map((h) => <li key={h.id}><b>{h.name}</b> · {h.reason}</li>)}
+                </ul>
+                <div className="mt-2 text-[13px] font-bold">Include them?</div>
+                <div className="mt-1 flex gap-2">
+                  <Button size="sm" variant={includeHeld === true ? 'forest' : 'plain'} onClick={() => setIncludeHeld(true)}>Yes, include them</Button>
+                  <Button size="sm" variant={includeHeld === false ? 'forest' : 'plain'} onClick={() => setIncludeHeld(false)}>No, skip them</Button>
+                </div>
+              </>)}
+              {pickBlocked.length > 0 && (
+                <div className="mt-2 text-[12px] text-muted">
+                  Won’t get it (can’t be texted): {pickBlocked.map((b) => `${b.name} (${b.reason})`).join(' · ')}
+                </div>
+              )}
+            </div>
+          )}
+          {askHow && (
+            <div className="mt-3">
+              {confirmingSend.kind === 'broadcast' && pickedIds && (
+                // Dec 10 client: say who is in their quiet time (was only "0 people: nothing will go out")
+                <QuietNote quiet={sendPlan.data?.data?.quiet ?? []} override={overrideQuiet} onOverride={setOverrideQuiet}
+                  onSendAt={(hhmm) => {
+                    const now = nyDateTimeLocalNow(0);
+                    const day = hhmm > now.slice(11, 16) ? now.slice(0, 10) : nyDateTimeLocalNow(24 * 60 * 60_000).slice(0, 10);
+                    const at = `${day}T${hhmm}`;
+                    setScheduleAt(at);
+                    setConfirmingSend({ ...confirmingSend, kind: 'schedule', sendAt: at });
+                  }} />
+              )}
+              <SendHowBox choice={sendHow} onChange={setSendHow}
+                          plan={sendPlan.data?.data ?? null} loading={sendPlan.isLoading} failed={sendPlan.isError} />
+              {confirmingSend.kind === 'schedule' && (
+                <div className="-mt-2 mb-1 text-[11px] text-muted italic">Counts are for right now. It checks again when it goes out.</div>
+              )}
+            </div>
+          )}
           <div className="mt-3 flex justify-end gap-2">
             <Button size="sm" variant="plain" onClick={() => setConfirmingSend(null)}>Cancel</Button>
             <Button size="sm"
                     loading={broadcastMut.isPending || sendAllOpenMut.isPending || scheduleMut.isPending || storeBroadcastMut.isPending || nightGroup.busy || nightStore.busy}
+                    disabled={pickWaiting} // Dec 21 client (#5): answer "include them?" first
                     onClick={() => {
                       if (confirmingSend.kind === 'send-all-open') sendAllOpenMut.mutate();
                       else if (confirmingSend.kind === 'schedule') scheduleMut.mutate();
                       else if (mode === 'store') void nightStore.start();
                       else void nightGroup.start();
                     }}>
-              {confirmingSend.kind === 'schedule' ? 'Confirm + schedule' : 'Confirm + send'}
+              {askHow
+                ? (confirmingSend.kind === 'schedule' ? 'Schedule it' : `Send now to ${confirmingSend.recipients} driver${confirmingSend.recipients === 1 ? '' : 's'}`)
+                : confirmingSend.kind === 'schedule' ? 'Confirm + schedule' : 'Confirm + send'}
             </Button>
           </div>
         </Modal>
@@ -7315,7 +7821,7 @@ function WhatsappMembersDetail({ volunteers, suppliers, loading }: {
               <button key={k} type="button" onClick={() => setPickKind(k)}
                       className={cx('rounded-[8px] px-3 py-1 text-[12.5px] font-bold border',
                         pickKind === k ? 'bg-forest text-paper border-forest' : 'bg-paper text-ink border-line hover:border-forest')}>
-                {k === 'volunteer' ? 'Volunteer' : 'Supplier'}
+                {k === 'volunteer' ? 'Volunteer' : 'Store'}
               </button>
             ))}
             <input value={pickQuery} onChange={(e) => setPickQuery(e.target.value)}
@@ -7818,10 +8324,10 @@ export function WhatsappAdminPanel() {
       {/* --- Suppliers on WA --- */}
       <div className="rounded-[14px] border border-line bg-paper">
         <div className="px-4 py-2.5 border-b border-line font-display font-bold text-[14px] text-ink">
-          Suppliers on WhatsApp <span className="text-[11.5px] text-muted font-normal">— {d.suppliers.length}</span>
+          Stores on WhatsApp <span className="text-[11.5px] text-muted font-normal">— {d.suppliers.length}</span>
         </div>
         {d.suppliers.length === 0 ? (
-          <div className="p-4 text-[12.5px] text-muted italic">Nobody yet. Set a supplier's Contact channel to WhatsApp in their profile to onboard them.</div>
+          <div className="p-4 text-[12.5px] text-muted italic">Nobody yet. Set a store's Contact channel to WhatsApp in their profile to onboard them.</div>
         ) : (
           <div className="divide-y divide-line">
             {d.suppliers.map((s) => (
@@ -7855,14 +8361,14 @@ export function WhatsappAdminPanel() {
 // ============================================================================
 export function SmsThreadsPanel() {
   const qc = useQueryClient();
-  const [includeShop, setIncludeShop] = useState(false);
+  const includeShop = false; // Nov 12 client: "Remove these" (the Show shop msgs / Show automated ticks and the NEW count)
   // Client Sep 2: the inbox was flooded with automated pickup broadcasts /
   // reminders / thank-yous, burying real replies. Default to REAL conversations
   // only (threads with at least one inbound message); the toggle reveals the
   // automated, outbound-only threads too. Server-side filtered so automated
   // threads don't crowd real ones out of the 200-row cap.
   // Oct 14 client: "Show all auto there as well" — automated texts shown by default.
-  const [includeAutomated, setIncludeAutomated] = useState(true);
+  const includeAutomated = true;
   // Oct 28 client: WhatsApp conversations in the same list (one row per person), each tagged Text / WhatsApp.
   const listQ = useQuery({
     queryKey: ['sms-threads', includeShop ? 'all' : 'volunteer', includeAutomated ? 'auto' : 'real', 'wa'],
@@ -7881,9 +8387,15 @@ export function SmsThreadsPanel() {
   // URL hash (#coord/sms-combo/threads/<phone>) and keep it in sync so a reload
   // reopens the same thread instead of dropping back to the list.
   const [openPhone, setOpenPhone] = useState<string | null>(() => {
+    const pend = takePendingThread(); if (pend) return pend; // Dec 10 client: "Open the conversation" from a task
     const n = readCoordNav();
     return (n.tab === 'sms-combo' && n.sub === 'threads' && n.thread) ? n.thread : null;
   });
+  useEffect(() => { // Dec 10 client: same, when this list is already open
+    const h = (e: Event) => { const p = (e as CustomEvent).detail?.phone; if (p) { takePendingThread(); setOpenPhone(String(p)); } };
+    window.addEventListener('zlz:open-dm-thread', h);
+    return () => window.removeEventListener('zlz:open-dm-thread', h);
+  }, []);
   useEffect(() => {
     patchCoordNav({ thread: openPhone || undefined });
   }, [openPhone]);
@@ -7894,13 +8406,12 @@ export function SmsThreadsPanel() {
   const rows: SmsThreadRow[] = listQ.data?.data ?? [];
   // Count of automated (outbound-only) threads hidden by the default filter,
   // surfaced in the toggle label so ops know how many are tucked away.
-  const hiddenAutomated = Number(listQ.data?.meta?.hidden ?? 0);
   const filteredRows = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return rows;
     const digits = q.replace(/\D/g, '');
     return rows.filter((t) => {
-      const name = `${t.first_name ?? ''} ${t.last_name ?? ''}`.toLowerCase();
+      const name = `${t.first_name ?? ''} ${t.last_name ?? ''} ${(t as any).office_name ?? ''}`.toLowerCase();
       if (name.includes(q)) return true;
       if (digits && t.phone.includes(digits)) return true;
       if (String(t.unit_number ?? '').includes(q)) return true;
@@ -7924,7 +8435,6 @@ export function SmsThreadsPanel() {
     if (openPhone) markRead.mutate(openPhone);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openPhone]);
-  const unreadTotal = rows.reduce((n, r) => n + Number(r.unread_in_count ?? 0), 0);
 
   return (
     <div className="grid grid-cols-1 md:grid-cols-[320px_1fr] gap-3 h-[calc(100vh-180px)] min-h-[400px]">
@@ -7932,25 +8442,6 @@ export function SmsThreadsPanel() {
         <div className="px-3 py-2 border-b border-line/70 flex items-center justify-between gap-2 shrink-0">
           <div className="text-[11.5px] font-extrabold uppercase tracking-wider text-muted flex items-center gap-1.5">
             <span title="Texts and WhatsApp together: each conversation and message says which">Conversations {filteredRows.length ? `· ${filteredRows.length}${query ? ` of ${rows.length}` : ''}` : ''}</span>
-            {unreadTotal > 0 && (
-              <span className="bg-clay text-paper px-1.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-normal">
-                {unreadTotal} new
-              </span>
-            )}
-          </div>
-          <div className="flex items-center gap-3 shrink-0">
-            <label className="flex items-center gap-1.5 text-[11px] text-muted cursor-pointer whitespace-nowrap"
-                   title="Show automated broadcasts, reminders and thank-you texts (outbound-only threads with no reply). On by default; untick to see only real conversations.">
-              <input type="checkbox" checked={includeAutomated} onChange={(e) => setIncludeAutomated(e.target.checked)}
-                     className="h-3.5 w-3.5 accent-forest" />
-              Show automated{!includeAutomated && hiddenAutomated > 0 ? ` (${hiddenAutomated} hidden)` : ''}
-            </label>
-            <label className="flex items-center gap-1.5 text-[11px] text-muted cursor-pointer whitespace-nowrap"
-                   title="Include the shop-order pipeline messages (donor orders, product confirms, etc.).">
-              <input type="checkbox" checked={includeShop} onChange={(e) => setIncludeShop(e.target.checked)}
-                     className="h-3.5 w-3.5 accent-forest" />
-              Show shop msgs
-            </label>
           </div>
         </div>
         <div className="px-3 py-2 border-b border-line/70 shrink-0">
@@ -7965,7 +8456,7 @@ export function SmsThreadsPanel() {
             </div>
           )}
           {filteredRows.map((t) => {
-            const name = t.first_name ? `${t.first_name} ${t.last_name ?? ''}`.trim() : displayPhone(t.phone);
+            const name = t.first_name ? `${t.first_name} ${t.last_name ?? ''}`.trim() : (t as any).office_name ? `${(t as any).office_name} (office)` : displayPhone(t.phone); // Nov 22 client
             const unread = Number(t.unread_in_count ?? 0);
             return (
               <button key={t.phone} onClick={() => setOpenPhone(t.phone)}
@@ -8022,12 +8513,24 @@ export function ChannelPill({ channel, className }: { channel?: MsgChannel | nul
   );
 }
 
+// Dec 25 Yakov: an automated message = one we sent that no person typed (pickup texts, reminders,
+// thank-yous, auto replies). Same rule as the driver popup's "(automatic)": no sender login and not
+// marked personal. A WhatsApp typed by the office / a dispatcher (source staff / dispatcher_reply) is not.
+function isAutoMsg(m: SmsThreadMessage): boolean {
+  if (m.direction !== 'out') return false;
+  const meta: any = m.meta ?? {};
+  if (meta.personal === true || meta.personal === 'true' || m.sent_by_user_id != null) return false;
+  return !(meta.source === 'staff' || meta.source === 'dispatcher_reply');
+}
+
 function SmsThread({ phone, onSent, includeShop = false }: { phone: string; onSent: () => void; includeShop?: boolean }) {
   // Oct 11 client: newest 500 by default; "Show all" loads up to 5000.
   const [showAll, setShowAll] = useState(false);
   // Oct 28 client: the reply goes back the way he last wrote; the dispatcher can switch Text / WhatsApp.
   const [pickedChannel, setPickedChannel] = useState<MsgChannel | null>(null);
-  useEffect(() => { setShowAll(false); setPickedChannel(null); }, [phone]);
+  // Dec 25 Yakov: automated messages hidden until "Show automated messages" is ticked.
+  const [showAuto, setShowAuto] = useState(false);
+  useEffect(() => { setShowAll(false); setPickedChannel(null); setShowAuto(false); }, [phone]);
   const detailQ = useQuery({
     queryKey: ['sms-thread', phone, includeShop ? 'all' : 'volunteer', showAll ? 'full' : 'recent', 'wa'],
     queryFn: () => smsThreads.get(phone, { includeShop, limit: showAll ? 5000 : undefined, withWa: true }),
@@ -8054,8 +8557,11 @@ function SmsThread({ phone, onSent, includeShop = false }: { phone: string; onSe
     onError: (e: any) => setSendNote(`⚠️ ${e?.message || 'Not sent'}`),
   });
   const msgs = d?.messages ?? [];
+  const autoCount = useMemo(() => msgs.filter(isAutoMsg).length, [msgs]); // Dec 25 Yakov
+  const shownMsgs = useMemo(() => (showAuto ? msgs : msgs.filter((m) => !isAutoMsg(m))), [msgs, showAuto]);
+  const taskLinks = useTaskLinks(msgs.filter((m) => m.mkey).map((m) => `driver_text:${m.mkey}`)); // Dec 10 client: Move to To-Do
   const contact = d?.contact;
-  const name = contact ? personFull(contact.first_name, contact.last_name) : displayPhone(phone); // Oct 23 client: no unit # outside the Drivers list
+  const name = contact ? personFull(contact.first_name, contact.last_name) : (d as any)?.officeName ? `${(d as any).officeName} (office)` : displayPhone(phone); // Nov 22 client: office logins by name // Oct 23 client: no unit # outside the Drivers list
 
   // Aug 23 client fix 3: auto-scroll to bottom when the thread opens or new
   // messages arrive. Without this, opening a long conversation shows the
@@ -8064,26 +8570,15 @@ function SmsThread({ phone, onSent, includeShop = false }: { phone: string; onSe
   useEffect(() => {
     const el = scrollRef.current;
     if (el) el.scrollTop = el.scrollHeight;
-  }, [msgs.length, phone]);
+  }, [shownMsgs.length, phone]);
 
-  return (
-    <>
-      <div className="px-4 py-2.5 border-b border-line/70 flex items-center justify-between gap-2">
-        <div>
-          <div className="font-bold text-[14px]"><Name>{name}</Name></div>
-          <div className="text-[11.5px] text-muted">{(d?.numbers ?? []).length > 1 // Oct 14 client: the driver's numbers in one conversation
-            ? `All ${d!.numbers!.length} numbers: ${d!.numbers!.map((n) => fmtPhone(n)).join(', ')} · replies go to ${fmtPhone(d?.textTo ?? phone)}`
-            : displayPhone(phone)}</div>
-        </div>
-        <div className="text-[11.5px] text-muted">
-          {(d?.total ?? msgs.length) > msgs.length
-            ? <>Newest {msgs.length} of {d?.total} · <button type="button" onClick={() => setShowAll(true)} className="font-bold text-forest underline">Show all</button></>
-            : <>{msgs.length} message{msgs.length === 1 ? '' : 's'}</>}
-        </div>
-      </div>
+  // Dec 20 (audit A): memoize the message list so typing in the reply box
+  // doesn't re-render every message bubble — the dispatcher 'typing is slow' cause.
+  const smsMessageList = useMemo(() => (
       <div ref={scrollRef} className="flex-1 overflow-y-auto px-4 py-3 space-y-2 bg-cream/40">
         {msgs.length === 0 && <div className="text-[12.5px] text-muted italic text-center py-8">No messages yet.</div>}
-        {msgs.map((m) => (
+        {msgs.length > 0 && shownMsgs.length === 0 && <div className="text-[12.5px] text-muted italic text-center py-8">Only automated messages here. Tick "Show automated messages" to see them.</div>}
+        {shownMsgs.map((m) => (
           <div key={m.mkey ?? m.id} className={cx('flex', m.direction === 'out' ? 'justify-end' : 'justify-start')}>
             <div className={cx('max-w-[80%] rounded-[14px] px-3 py-2',
                 m.direction === 'out' ? 'bg-forest text-paper' : 'bg-paper border border-line')}>
@@ -8104,10 +8599,40 @@ function SmsThread({ phone, onSent, includeShop = false }: { phone: string; onSe
                   </span>
                 )}
               </div>
+              {/* Dec 10 client: 📋 To-Do (always shown, also on phones) / the task's status */}
+              {m.mkey && <MessageTaskButton sourceType="driver_text" sourceId={String(m.mkey)} text={m.body} link={taskLinks[`driver_text:${m.mkey}`]} dark={m.direction === 'out'} />}
             </div>
           </div>
         ))}
       </div>
+  ), [msgs, shownMsgs, taskLinks, d]);
+
+  return (
+    <>
+      <div className="px-4 py-2.5 border-b border-line/70 flex items-center justify-between gap-2">
+        <div>
+          <div className="font-bold text-[14px]"><Name>{name}</Name></div>
+          <div className="text-[11.5px] text-muted">{(d?.numbers ?? []).length > 1 // Oct 14 client: the driver's numbers in one conversation
+            ? `All ${d!.numbers!.length} numbers: ${d!.numbers!.map((n) => fmtPhone(n)).join(', ')} · replies go to ${fmtPhone(d?.textTo ?? phone)}`
+            : displayPhone(phone)}</div>
+        </div>
+        <div className="text-[11.5px] text-muted flex items-center gap-3 flex-wrap justify-end">
+          {/* Nov 27 client: "Add button to call" — the Call box (dispatch line), same as Call back elsewhere */}
+          <button type="button" onClick={() => callNumber(d?.textTo ?? phone)}
+                  className="haptic rounded-full bg-forest text-paper px-3 py-1 text-[12.5px] font-bold">📞 Call</button>
+          {(d?.total ?? msgs.length) > msgs.length
+            ? <span>Newest {msgs.length} of {d?.total} · <button type="button" onClick={() => setShowAll(true)} className="font-bold text-forest underline">Show all</button></span>
+            : <span>{msgs.length} message{msgs.length === 1 ? '' : 's'}</span>}
+        </div>
+      </div>
+      {/* Dec 25 Yakov: automated messages hidden by default in one person's conversation. */}
+      <div className="px-4 py-1.5 border-b border-line/70 bg-paper">
+        <label className="inline-flex items-center gap-1.5 text-[12px] text-ink cursor-pointer" data-show-auto>
+          <input type="checkbox" checked={showAuto} onChange={(e) => setShowAuto(e.target.checked)} className="accent-forest h-3.5 w-3.5" />
+          Show automated messages{autoCount ? ` (${autoCount})` : ''}
+        </label>
+      </div>
+      {smsMessageList}
       <ScheduledTexts filter={{ phone, volunteerId: contact?.id != null ? Number(contact.id) : null }} className="border-t border-line/70 px-3 py-2 bg-paper" />
       {sendNote && <div className="border-t border-line/70 px-3 py-1.5 text-[12px] font-semibold">{sendNote}</div>}
       {sendM.prompt}
@@ -8991,3 +9516,36 @@ export function JewishCalendarPanel() {
 
 // Oct 27 client: days with no steady driver (incl. covered only this week) go on the "steady pickups needed" flyer.
 const FLYER_STATUSES = new Set(['needs_steady_driver', 'temporarily_covered']);
+
+/** Nov 23 Yakov: New York date range for the "Did at least N pickups" filter. */
+type DonePeriod = 'last_month' | 'this_month' | '28' | '30' | '90' | 'all' | 'custom';
+const DONE_WORD = { meets: 'meets', close: 'close', below: 'below' } as const;
+/** Dec 8 client: the day the volunteer signed up (NY date), from the form date. */
+function joinedYmd(v: any): string | null {
+  const raw = v?.intakeReceivedAt ?? v?.intakeDate ?? null;
+  if (!raw) return null;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(String(raw))) return String(raw);
+  const d = new Date(raw); return Number.isFinite(d.getTime()) ? d.toLocaleDateString('en-CA', { timeZone: 'America/New_York' }) : null;
+}
+function dayDiff(a: string, b: string): number {
+  return Math.round((Date.parse(`${b}T12:00:00Z`) - Date.parse(`${a}T12:00:00Z`)) / 86_400_000);
+}
+function periodRange(p: DonePeriod, cFrom = '', cTo = ''): { from: string; to: string; label: string } {
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+  if (p === 'all') return { from: '2020-01-01', to: today, label: 'all time' };
+  if (p === 'custom') {
+    const ok = (d: string) => /^\d{4}-\d{2}-\d{2}$/.test(d);
+    const f = ok(cFrom) ? cFrom : today, t = ok(cTo) ? cTo : today;
+    return f <= t ? { from: f, to: t, label: `${f} to ${t}` } : { from: t, to: f, label: `${t} to ${f}` };
+  }
+  const [y, m] = today.split('-').map(Number) as [number, number];
+  const ymd = (d: Date) => d.toISOString().slice(0, 10);
+  const mon = (yy: number, mm: number) => new Date(Date.UTC(yy, mm - 1, 1)).toLocaleDateString('en-US', { month: 'long', timeZone: 'UTC' });
+  if (p === 'last_month') {
+    const first = new Date(Date.UTC(y, m - 2, 1)), last = new Date(Date.UTC(y, m - 1, 0));
+    return { from: ymd(first), to: ymd(last), label: mon(first.getUTCFullYear(), first.getUTCMonth() + 1) };
+  }
+  if (p === 'this_month') return { from: ymd(new Date(Date.UTC(y, m - 1, 1))), to: today, label: mon(y, m) };
+  const back = new Date(`${today}T12:00:00Z`); back.setUTCDate(back.getUTCDate() - (Number(p) - 1));
+  return { from: ymd(back), to: today, label: p === '28' ? 'last 4 weeks' : `last ${p} days` };
+}

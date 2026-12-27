@@ -79,12 +79,10 @@ export function shortAddressOf(line1: string | null | undefined, city?: string |
 
 // ---------------- People ----------------
 
-/** "Yermia H." — first name + last initial, no unit number. */
+/** "Yermia Halberstam" — first + full last name, no unit number. */
 export function personShort(first: string | null | undefined, last: string | null | undefined): string {
-  const f = clean(first);
-  const l = clean(last);
-  if (!f) return l;
-  return l ? `${f} ${Array.from(l)[0]!.toUpperCase()}.` : f;
+  // Dec 10 client (review #10): full last names everywhere — never "Yermia H.".
+  return personFull(first, last);
 }
 /** "Yermia Halberstam" (render it inside <bdi dir="auto"> so Hebrew reads right). */
 export function personFull(first: string | null | undefined, last: string | null | undefined): string {

@@ -20,6 +20,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { api, API_BASE, getToken, getUser } from './api';
+import { summaryPart } from './office-summary'; // Dec 24 speed
 import { cx } from './design';
 import { msgWhen } from './display';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -320,7 +321,15 @@ export function ProblemReportsList({ onClose, onOpenTasks, embedded }: { onClose
   const [all, setAll] = useState<BugRow[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [rev, setRev] = useState(0);
-  const [openId, setOpenId] = useState<number | null>(null); // Oct 16 client: details
+  // Dec 24 client: the bell's kiosk feedback alert opens straight to that feedback (office-alerts.tsx openKioskFeedback).
+  const [openId, setOpenId] = useState<number | null>(() => {
+    const w = window as any; const v = Number(w.__zlzOpenReportId) || null; w.__zlzOpenReportId = null; return v;
+  }); // Oct 16 client: details
+  useEffect(() => {
+    const h = (e: Event) => { const id = Number((e as CustomEvent).detail?.id) || null; if (id) setOpenId(id); };
+    window.addEventListener('zlz:open-problem-report', h);
+    return () => window.removeEventListener('zlz:open-problem-report', h);
+  }, []);
   const [fixBox, setFixBox] = useState(false);
   useEffect(() => {
     let alive = true;
@@ -347,9 +356,9 @@ export function ProblemReportsList({ onClose, onOpenTasks, embedded }: { onClose
         <div className="flex items-center justify-between gap-2 px-5 pt-4 pb-2">
           {sel
             ? <button onClick={() => { setOpenId(null); setFixBox(false); }} className="haptic font-bold text-forest text-[14px]" data-report-back>← All reports</button>
-            : <div className="font-display font-semibold text-[18px]">🐞 Problem reports</div>}
+            : <div className="font-display font-semibold text-[18px]">🐞 Feedback</div>}
           <div className="flex items-center gap-3">
-            {onOpenTasks && !embedded && <button onClick={onOpenTasks} className="haptic text-[12.5px] font-bold text-forest underline" title="Tasks & follow-ups → Bug reports">Open in Tasks</button>}
+            {onOpenTasks && !embedded && <button onClick={onOpenTasks} className="haptic text-[12.5px] font-bold text-forest underline" title="To-Do → Feedback">Open in To-Do</button>}
             {onClose && !embedded && <button onClick={onClose} aria-label="Close" className="haptic h-8 w-8 grid place-items-center rounded-full hover:bg-cream text-[18px]">✕</button>}
           </div>
         </div>
@@ -419,7 +428,7 @@ export function ProblemReportsList({ onClose, onOpenTasks, embedded }: { onClose
             {sel.context?.Page && <div className="mt-2 text-[13.5px]"><b>Page:</b> {String(sel.context.Page)}</div>}
             {sel.screenshotUrl && (
               <a href={base + sel.screenshotUrl} target="_blank" rel="noreferrer" className="mt-3 block" title="Open the picture">
-                <img src={base + sel.screenshotUrl} alt="Screenshot" className="max-h-[260px] rounded-[10px] border border-line" />
+                <img loading="lazy" src={base + sel.screenshotUrl} alt="Screenshot" className="max-h-[260px] rounded-[10px] border border-line" />
               </a>
             )}
             {sel.fixedText && (
@@ -450,7 +459,7 @@ export function ProblemReportsList({ onClose, onOpenTasks, embedded }: { onClose
   );
   if (embedded) return inner;
   return createPortal(
-    <div className="fixed inset-0 z-[3000] bg-black/40 grid place-items-center p-3" role="dialog" aria-modal="true" aria-label="Problem reports" data-problem-reports>
+    <div className="fixed inset-0 z-[3000] bg-black/40 grid place-items-center p-3" role="dialog" aria-modal="true" aria-label="Feedback" data-problem-reports>
       {inner}
     </div>,
     document.body,
@@ -677,8 +686,8 @@ export function BugReportsBadge() {
   // Nov 3 client: speed — asks for the number only (was the whole list), and not while the portal is in a hidden browser tab.
   const q = useQuery({
     queryKey: ['bug-reports-open-count'],
-    queryFn: () => api<{ data: { count: number } }>('/api/help/bug-reports?status=open&kind=all&count=1'),
-    refetchInterval: 60_000, retry: false,
+    queryFn: () => summaryPart<{ data: { count: number } }>('bug-reports-count'), // Dec 24 speed: one office request; the office timer refreshes it (60 s)
+    retry: false,
   });
   const { refetch } = q;
   useEffect(() => {

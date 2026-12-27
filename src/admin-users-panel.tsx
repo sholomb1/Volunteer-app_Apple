@@ -5,7 +5,7 @@ import { uiConfirm } from './ui-dialogs';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus, Trash2, KeyRound, ShieldCheck } from 'lucide-react';
-import { adminUsers, type AdminUser } from './api';
+import { adminUsers, officeChatTexts, type AdminUser } from './api';
 import { cx, Button } from './design';
 import { fmtDay } from './time-format';
 
@@ -22,6 +22,8 @@ export function AdminUsersPanel() {
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ['admin-users'], queryFn: adminUsers.list });
   const rows = q.data?.data ?? [];
+  const ct = useQuery({ queryKey: ['office-chat-texts'], queryFn: officeChatTexts.get });
+  const textIds = new Set((ct.data?.data?.userIds ?? []).map(Number));
 
   const [showAdd, setShowAdd] = useState(false);
 
@@ -36,16 +38,25 @@ export function AdminUsersPanel() {
 
       {showAdd && <AddAdminForm onCancel={() => setShowAdd(false)} onDone={() => { setShowAdd(false); qc.invalidateQueries({ queryKey: ['admin-users'] }); }} />}
 
+      <div className="text-[12px] text-muted">
+        <b>💬 Chat texts:</b> when someone writes to the office in App chat, every office login sees it in the app. Turn on Chat texts for someone to also get a text copy on their phone. It starts On only for admins with a phone number.
+      </div>
       <div className="rounded-[14px] border border-line bg-paper overflow-hidden">
         {q.isLoading ? <div className="text-[13.5px] text-muted text-center py-8">Loading…</div> :
          rows.length === 0 ? <div className="text-[13.5px] text-muted text-center py-8">No staff users yet.</div> :
-         rows.map((u) => <AdminUserRow key={u.id} row={u} onChanged={() => qc.invalidateQueries({ queryKey: ['admin-users'] })} />)}
+         rows.map((u) => <AdminUserRow key={u.id} row={u} chatText={textIds.has(Number(u.id))} onChanged={() => qc.invalidateQueries({ queryKey: ['admin-users'] })} />)}
       </div>
     </div>
   );
 }
 
-function AdminUserRow({ row, onChanged }: { row: AdminUser; onChanged: () => void }) {
+function AdminUserRow({ row, chatText, onChanged }: { row: AdminUser; chatText: boolean; onChanged: () => void }) {
+  const qc = useQueryClient();
+  const isOffice = ['admin', 'coordinator', 'staff'].includes(String(row.role));
+  const chatMut = useMutation({
+    mutationFn: (on: boolean) => officeChatTexts.set(Number(row.id), on),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['office-chat-texts'] }),
+  });
   const patch = useMutation({
     mutationFn: (body: { role?: string; isActive?: boolean }) => adminUsers.patch(row.id, body),
     onSuccess: onChanged,
@@ -84,6 +95,14 @@ function AdminUserRow({ row, onChanged }: { row: AdminUser; onChanged: () => voi
               title={ROLE_DESCRIPTIONS[row.role]}>
         {ROLES.map((r) => <option key={r} value={r}>{r}</option>)}
       </select>
+      {isOffice && (
+        <button onClick={() => chatMut.mutate(!chatText)} disabled={chatMut.isPending}
+                title={chatText ? 'Gets a text copy of App chat messages to the office. Tap to turn off.' : 'No text copies of App chat messages. Tap to turn on.'}
+                className={cx('text-[11.5px] font-bold rounded-full px-3 py-1.5 haptic whitespace-nowrap disabled:opacity-50',
+                              chatText ? 'bg-sage text-forest' : 'bg-cream text-muted border border-line')}>
+          💬 Chat texts: {chatText ? 'On' : 'Off'}
+        </button>
+      )}
       <button onClick={() => patch.mutate({ isActive: !row.isActive })}
               className={cx('text-[11.5px] font-bold rounded-full px-3 py-1.5 haptic',
                             row.isActive ? 'bg-sage text-forest' : 'bg-clay-soft text-clay')}>

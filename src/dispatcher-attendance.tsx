@@ -10,7 +10,15 @@ import { useQuery } from '@tanstack/react-query';
 import { api } from './api';
 import { cx, SearchBar } from './design';
 
-type Staff = { id: number; firstName: string | null; lastName: string | null; role: string; isActive: boolean; lastLoginAt: string | null; lastSeenAt?: string | null };
+type Staff = { id: number; firstName: string | null; lastName: string | null; role: string; isActive: boolean; lastLoginAt: string | null; lastSeenAt?: string | null; platform?: string | null; appVersion?: string | null };
+// Dec 20 client: show which device each person last used the portal on.
+function deviceLabel(p?: string | null): string {
+  const s = String(p ?? '').toLowerCase();
+  if (s === 'ios') return '📱 iPhone';
+  if (s === 'android') return '📱 Android';
+  if (s === 'web') return '💻 Computer';
+  return '—';
+}
 function presence(u: Staff, now: number): { label: string; tone: string } {
   if (!u.isActive) return { label: 'Disabled', tone: 'text-clay' };
   const seen = u.lastSeenAt ? new Date(u.lastSeenAt).getTime() : null;
@@ -81,13 +89,14 @@ export function DispatcherAttendancePanel() {
         <div className="rounded-[14px] border border-line bg-paper overflow-x-auto">
           <table className="w-full text-[13px]">
             <thead className="border-b border-line"><tr>
-              <th className={th}>Name</th><th className={th}>Role</th><th className={th}>Status</th><th className={th}>Last active</th><th className={th}>Last login</th>
+              <th className={th}>Name</th><th className={th}>Role</th><th className={th}>Device</th><th className={th}>Status</th><th className={th}>Last active</th><th className={th}>Last login</th>
             </tr></thead>
             <tbody>
               {(staff.data?.data ?? []).map((u) => (
                 <tr key={u.id} className="border-b border-line/70">
-                  <td className="px-3 py-2 font-bold">{[u.firstName, u.lastName].filter(Boolean).join(' ') || `User #${u.id}`}</td>
+                  <td className="px-3 py-2 font-bold">{[u.firstName, u.lastName].filter(Boolean).join(' ') || '(no name)'} {/* Dec 10 client (review #12): no internal ids */}</td>
                   <td className="px-3 py-2 capitalize">{u.role}</td>
+                  <td className="px-3 py-2 whitespace-nowrap" title={u.appVersion ? `App ${u.appVersion}` : undefined}>{deviceLabel(u.platform)}</td>
                   <td className={cx('px-3 py-2 font-bold whitespace-nowrap', presence(u, now).tone)}>{presence(u, now).label}</td>
                   <td className="px-3 py-2 text-muted whitespace-nowrap">{u.lastSeenAt ? fmtDT(u.lastSeenAt) : '—'}</td>
                   <td className="px-3 py-2 text-muted whitespace-nowrap">{u.lastLoginAt ? fmtDT(u.lastLoginAt) : 'Never'}</td>

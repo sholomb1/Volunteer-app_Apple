@@ -103,11 +103,110 @@ export function AlertTicks({ s, volunteerId, name, compact = false }: { s: Drive
           );
         })}
       </div>
+      {a.app && <PushReminderChoice s={s} volunteerId={volunteerId} compact={compact} />}
+      {a.whatsapp && <WaBackupChoice s={s} volunteerId={volunteerId} name={name} compact={compact} textToo={a.text} />}
       {none && (
         <div data-alerts-off className={cx('mt-2 rounded-[12px] bg-clay/10 border border-clay/30 text-clay font-bold leading-snug', compact ? 'px-3 py-2 text-[13px]' : 'px-3.5 py-2.5 text-[15px]')}>
           🔕 {office ? `${name || 'This driver'} won't get pickup messages.` : "You won't get pickup messages."}
         </div>
       )}
+    </div>
+  );
+}
+
+/** Nov 16 client: "push only on new pickups, or push also when the office is saying a pickup is still needed". */
+function PushReminderChoice({ s, volunteerId, compact }: { s: DriverSettings; volunteerId?: number; compact: boolean }) {
+  const qc = useQueryClient();
+  const on = s.pushReminders === true;
+  const save = useMutation({
+    mutationFn: (v: boolean) => api<{ data: DriverSettingsFull }>(settingsUrl(volunteerId), { method: 'PUT', body: JSON.stringify({ pushReminders: v }) }),
+    onSuccess: (r) => { qc.setQueryData(settingsKey(volunteerId), r); uiNotify('Saved.', 'ok'); },
+    onError: (e) => uiNotify(driverError(e, "Couldn't save, try again."), 'err'),
+  });
+  const opt = (v: boolean, label: string) => (
+    <button key={label} type="button" role="radio" aria-checked={on === v} disabled={save.isPending} onClick={() => { if (on !== v) save.mutate(v); }}
+            className={cx('haptic flex items-center gap-2 text-left rounded-[10px] border px-3 py-2 font-bold disabled:opacity-60', compact ? 'text-[12.5px]' : 'w-full text-[15px]',
+                          on === v ? 'border-forest bg-sage/50 text-forest' : 'border-line bg-paper text-ink')}>
+      <span className={cx('h-4 w-4 rounded-full border-2 shrink-0', on === v ? 'border-forest bg-forest' : 'border-line')} aria-hidden />{label}
+    </button>
+  );
+  return (
+    <div data-push-reminders className={cx('mt-2 rounded-[12px] border border-line bg-cream/40', compact ? 'p-2' : 'p-3')}>
+      <div className={cx('font-bold text-ink mb-1.5', compact ? 'text-[12.5px]' : 'text-[15px]')}>📱 App notifications for</div>
+      <div className={compact ? 'flex flex-wrap gap-2' : 'space-y-2'} role="radiogroup">
+        {opt(false, 'New pickups only')}
+        {opt(true, 'New pickups and reminders from the office')}
+      </div>
+    </div>
+  );
+}
+
+/** Dec 23 client: "Steady pickup reminder by" Text (default) / App notification / Both.
+ *  Driver Settings and the office's Alerts & schedule tab (same API call: steadyReminderBy). */
+export type SteadyReminderByChoice = 'text' | 'push' | 'both';
+const STEADY_BY: Array<{ value: SteadyReminderByChoice; label: string }> = [
+  { value: 'text', label: 'Text' }, { value: 'push', label: 'App notification' }, { value: 'both', label: 'Both' },
+];
+export function SteadyReminderBy({ volunteerId, name, compact = false, disabled = false }: { volunteerId?: number; name?: string; compact?: boolean; disabled?: boolean }) {
+  const qc = useQueryClient();
+  const q = useDriverSettings(volunteerId);
+  const cur: SteadyReminderByChoice = q.data?.data?.steadyReminderBy ?? 'text';
+  const save = useMutation({
+    mutationFn: (v: SteadyReminderByChoice) => api<{ data: DriverSettingsFull }>(settingsUrl(volunteerId), { method: 'PUT', body: JSON.stringify({ steadyReminderBy: v }) }),
+    onSuccess: (r) => { qc.setQueryData(settingsKey(volunteerId), r); uiNotify('Saved.', 'ok'); },
+    onError: (e) => uiNotify(driverError(e, "Couldn't save, try again."), 'err'),
+  });
+  if (!q.data) return null;
+  const office = volunteerId != null;
+  const hint = office
+    ? `App notification needs the Zeh L'Zeh app with notifications on. If it can't reach ${name || 'them'}, we text them.`
+    : "App notification needs the Zeh L'Zeh app with notifications on. If it can't reach you, we text you.";
+  return (
+    <div data-steady-reminder-by className={cx('mt-2 rounded-[12px] border border-line bg-cream/40', compact ? 'p-2' : 'p-3')}>
+      <div className={cx('font-bold text-ink mb-1.5', compact ? 'text-[12.5px]' : 'text-[15px]')}>Steady pickup reminder by</div>
+      <div className={compact ? 'flex flex-wrap gap-2' : 'space-y-2'} role="radiogroup">
+        {STEADY_BY.map((o) => (
+          <button key={o.value} type="button" role="radio" aria-checked={cur === o.value} disabled={disabled || save.isPending}
+                  onClick={() => { if (cur !== o.value) save.mutate(o.value); }}
+                  className={cx('haptic flex items-center gap-2 text-left rounded-[10px] border px-3 py-2 font-bold disabled:opacity-60', compact ? 'text-[12.5px]' : 'w-full text-[15px]',
+                                cur === o.value ? 'border-forest bg-sage/50 text-forest' : 'border-line bg-paper text-ink')}>
+            <span className={cx('h-4 w-4 rounded-full border-2 shrink-0', cur === o.value ? 'border-forest bg-forest' : 'border-line')} aria-hidden />{o.label}
+          </button>
+        ))}
+      </div>
+      <div className={cx('mt-1.5 text-muted leading-snug', compact ? 'text-[12px]' : 'text-[14px]')}>{hint}</div>
+    </div>
+  );
+}
+
+/** Dec 22 client: "If WhatsApp isn't working, text me instead" — ON unless turned off. Shown only with WhatsApp ticked. */
+function WaBackupChoice({ s, volunteerId, name, compact, textToo }: { s: DriverSettings; volunteerId?: number; name?: string; compact: boolean; textToo: boolean }) {
+  const qc = useQueryClient();
+  const office = volunteerId != null;
+  const on = s.waBackupText !== false;
+  const save = useMutation({
+    mutationFn: (v: boolean) => api<{ data: DriverSettingsFull }>(settingsUrl(volunteerId), { method: 'PUT', body: JSON.stringify({ waBackupText: v }) }),
+    onSuccess: (r) => { qc.setQueryData(settingsKey(volunteerId), r); uiNotify('Saved.', 'ok'); },
+    onError: (e) => uiNotify(driverError(e, "Couldn't save, try again."), 'err'),
+  });
+  const who = name || 'this driver';
+  const label = office ? `If WhatsApp isn't working, text ${who} instead` : "If WhatsApp isn't working, text me instead";
+  const help = office
+    ? `If WhatsApp isn't working on our side, ${who} gets a text instead so no pickup is missed.`
+    : "If WhatsApp isn't working on our side, we'll text you instead so you don't miss pickups. You can turn this off.";
+  return (
+    <div data-wa-backup className={cx('mt-2 rounded-[12px] border border-line bg-cream/40', compact ? 'p-2' : 'p-3')}>
+      <button type="button" role="switch" aria-checked={on} disabled={save.isPending} onClick={() => save.mutate(!on)}
+              className="haptic w-full flex items-center gap-3 text-left disabled:opacity-60">
+        <span className="flex-1 min-w-0">
+          <span className={cx('block font-bold text-ink', compact ? 'text-[12.5px]' : 'text-[15px]')}>{'\u{1F7E2}'} {label}</span>
+          <span className={cx('block text-muted leading-snug', compact ? 'text-[12px]' : 'text-[14px]')}>{help}</span>
+          {textToo && <span className={cx('block text-muted leading-snug mt-0.5', compact ? 'text-[12px]' : 'text-[14px]')}>{office ? `${who} gets texts too, so this only matters if texts are turned off.` : 'You get texts too, so this only matters if you turn texts off.'}</span>}
+        </span>
+        <span className={cx('relative shrink-0 rounded-full transition', compact ? 'h-5 w-9' : 'h-7 w-12', on ? 'bg-forest' : 'bg-line')} aria-hidden>
+          <span className={cx('absolute top-0.5 rounded-full bg-paper transition-all', compact ? 'h-4 w-4' : 'h-6 w-6', on ? (compact ? 'left-[18px]' : 'left-[22px]') : 'left-0.5')} />
+        </span>
+      </button>
     </div>
   );
 }

@@ -7,7 +7,7 @@
  * Oct 26 client: friendlier — plain titles, a green sample of the exact text (made-up names),
  * and plain sections. Titles / sections / samples come with the same list call (no extra request).
  */
-import { uiConfirm } from './ui-dialogs';
+import { uiConfirm, uiNotify } from './ui-dialogs';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus, Trash2, Clock } from 'lucide-react';
@@ -152,17 +152,19 @@ function EventBlock({ event, rows, onChanged, textOff, onTextOff }: {
 
 function PrefRow({ row, onChanged }: { row: NotificationPref; onChanged: () => void }) {
   const [showSched, setShowSched] = useState(false);
+  // Dec 24 audit: say "Saved." / the error instead of nothing.
+  const failed = (e: any) => uiNotify(e?.message || 'Could not save. Please try again.', 'err');
   const toggle = useMutation({
     mutationFn: () => notificationPrefs.patch(row.id, { enabled: !row.enabled }),
-    onSuccess: onChanged,
+    onSuccess: () => { onChanged(); uiNotify('Saved.', 'ok'); }, onError: failed,
   });
   const toggleOnCall = useMutation({
     mutationFn: () => notificationPrefs.patch(row.id, { onCallOnly: !row.onCallOnly }),
-    onSuccess: onChanged,
+    onSuccess: () => { onChanged(); uiNotify('Saved.', 'ok'); }, onError: failed,
   });
   const del = useMutation({
     mutationFn: () => notificationPrefs.remove(row.id),
-    onSuccess: onChanged,
+    onSuccess: () => { onChanged(); uiNotify('Deleted.', 'ok'); }, onError: failed,
   });
   const windowCount = row.onCallSchedule?.length ?? 0;
   return (
@@ -173,7 +175,7 @@ function PrefRow({ row, onChanged }: { row: NotificationPref; onChanged: () => v
         <button onClick={() => setShowSched((v) => !v)}
                 className={cx('haptic ml-auto flex items-center gap-1 rounded-full px-2 py-0.5 text-[11.5px] font-bold border',
                               row.onCallOnly ? 'bg-amber/20 border-amber text-ink' : 'bg-paper/60 border-line text-muted hover:border-forest')}>
-          <Clock size={11} /> {row.onCallOnly ? `on-call · ${windowCount} win` : 'always-on'}
+          <Clock size={11} /> {row.onCallOnly ? `Only on-call times (${windowCount})` : 'Any time'}
         </button>
         <button onClick={() => toggle.mutate()} disabled={toggle.isPending}
                 className={cx('relative inline-flex items-center w-12 h-6 rounded-full transition haptic',

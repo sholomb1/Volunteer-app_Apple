@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNightSend, ScheduledTexts, personalSched, refreshScheduled } from './late-night'; // Oct 23 client: late-night prompt
 import { api, decodeEnc, loadFailText } from './api';
+import { summaryPart } from './office-summary'; // Dec 24 speed
 import { Tip } from './design';
 import { displayPhone, shortAddress, stripUnit, telHref, msgWhen, whenText } from './display'; // Oct 23 client: same style everywhere
 import { Name, StatusPill } from './display-ui';
@@ -331,7 +332,7 @@ function SmsConversation({ volunteerId, firstName }: { volunteerId: number; firs
 type Expired = { id: number; ref_number: string | null; date: string; time: string | null; label: string; address: string | null; phone: string | null; steady: boolean };
 export function ExpiredReviewSection() {
   const qc = useQueryClient();
-  const q = useQuery({ queryKey: ['expired-to-review'], queryFn: () => api<{ data: Expired[] }>('/api/pickup-instances/expired-to-review'), refetchInterval: 60_000 });
+  const q = useQuery({ queryKey: ['expired-to-review'], queryFn: () => summaryPart<{ data: Expired[] }>('expired-to-review') }); // Dec 24 speed: one office request; the office timer refreshes it (60 s)
   const rows = q.data?.data ?? [];
   if (rows.length === 0) return null;
   const refresh = () => { for (const k of ['expired-to-review', 'admin-pickups', 'admin-pickups-range']) qc.invalidateQueries({ queryKey: [k] }); };
@@ -417,7 +418,7 @@ export function NotCheckedInSection({ driver, startOpen, strip }: { driver?: str
   const [open, setOpen] = useState(!!startOpen);
   const [days, setDays] = useState<7 | 30>(driver ? 30 : 7);
   const [bulk, setBulk] = useState<string | null>(null);
-  const q = useQuery({ queryKey: ['not-checked-in', 30], queryFn: () => api<{ data: Taken[] }>('/api/pickup-instances/not-checked-in?days=30'), refetchInterval: 120_000 });
+  const q = useQuery({ queryKey: ['not-checked-in', 30], queryFn: () => summaryPart<{ data: Taken[] }>('not-checked-in') }); // Dec 24 speed: one office request; the office timer refreshes it (2 min)
   const all = q.data?.data ?? [];
   const today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
   const since = (() => { const d = new Date(`${today}T12:00:00`); d.setDate(d.getDate() - days); return d.toLocaleDateString('en-CA'); })();
@@ -447,7 +448,7 @@ export function NotCheckedInSection({ driver, startOpen, strip }: { driver?: str
   const body = (
     <>
       <div className="border-t border-amber/40 px-4 py-2 flex flex-wrap items-center gap-2 text-[11.5px] text-[#9a7415]">
-        <span className="flex-1 min-w-[200px]">A driver took these but never signed in at the kiosk. Ask him, or if you know, mark them done or missed.</span>
+        <span className="flex-1 min-w-[200px]">A driver took these but never signed in at the kiosk. Ask them, or if you know, mark them done or missed.</span>
         {rangeBtn(7)}{rangeBtn(30)}
         {rows.length > 0 && (
           <button onClick={() => void markAll()} disabled={bulk?.startsWith('Marking')}
@@ -545,7 +546,7 @@ function TakenRow({ r, onDone }: { r: Taken; onDone: () => void }) {
         {msg ? <div className="text-[12px] font-semibold text-forest">{msg}</div> : (
           <div className="flex shrink-0 flex-wrap gap-1.5">
             <button disabled={preview.isPending || send.busy || !!ask} onClick={() => preview.mutate()} data-ask-btn={r.id}
-                    title="Text the driver: did you drop off the food at the center? His YES marks it dropped off."
+                    title="Text the driver: did you drop off the food at the center? A YES marks it dropped off."
                     className="haptic rounded-[10px] border border-sky/50 bg-paper px-3 py-1.5 text-[11.5px] font-extrabold text-sky-deep hover:bg-sky/10 disabled:opacity-50">
               {preview.isPending ? '…' : askLine ? '💬 Ask again' : '💬 Ask driver: dropped off?'}
             </button>
@@ -560,7 +561,7 @@ function TakenRow({ r, onDone }: { r: Taken; onDone: () => void }) {
             <div key={d.id}>
               <span className="font-bold text-ink">To {d.name}:</span>{' '}
               {d.skip ? <span className="font-bold text-clay">won't be texted ({d.skip})</span> : <span className="text-ink">“{d.body}”</span>}
-              {!d.skip && d.quiet && <span className="ml-1 font-bold text-[#9a7415]">· in his quiet hours</span>}
+              {!d.skip && d.quiet && <span className="ml-1 font-bold text-[#9a7415]">· in their quiet hours</span>}
             </div>
           ))}
           {ask.shabbos && <div className="font-bold text-clay">🕯 It's Shabbos / Yom Tov: texts can't go out now — you can schedule it.</div>}

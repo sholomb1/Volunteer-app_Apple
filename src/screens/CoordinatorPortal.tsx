@@ -10,38 +10,46 @@
  * Role-gated to admin/coordinator. Mobile route /portal redirects to the
  * Volunteer home so this stays desktop-only as designed.
  */
+import { TagPickRow, RoleTags, rolesOf, usePersonRoles } from '../person-roles'; // Nov 10 Yakov: pick by tag
 import { StoreCleanupButton } from '../store-cleanup'; // Nov 8 client: Clean up stores
 import { DriverRepliesPanel, ExpiredReviewSection, NotCheckedInSection, CodeWordsPanel } from '../profiles'; // Oct 11 client: + Code words
 import { uiConfirm, uiNotify } from '../ui-dialogs';
 import { useLeaveGuard } from '../next-dispatcher'; // Nov 6 client
 import { cancelledLine } from '../cancelled-by'; // Oct 14 client: who cancelled
-import { useMemo, useState, Suspense, Fragment, type ReactNode } from 'react';
+import { memo, useMemo, useState, Suspense, Fragment, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type * as LT from 'leaflet'; // Oct 16 client: speed — leaflet itself loads only when the Coverage map opens (see CoordMap)
 import { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { LayoutGrid, Calendar, Users, Store, BarChart3, LogOut, MessageSquare, ClipboardList, Settings, ShieldCheck, X, MapPin, Loader2 } from 'lucide-react';
-import { adminCRUD, adminSmsPause, api, apiAssetUrl, getToken, setAuth, setSmsOverrideFor, smsOverrideUntil, broadcast, canSeeTab, dispatcherHiddenTab, isDispatcherLogin, canWrite, canOfficeOnly, dispatcherShifts, dm, getUser, getRealUser, location as locationApi, smsThreads, sse, uncoveredAlerts, upcomingSms, type DispShiftSlot, type DispWeeklyRow, type SignupRow } from '../api';
+import { adminCRUD, adminSmsPause, api, fetchMeShared, apiAssetUrl, getToken, setAuth, setSmsOverrideFor, smsOverrideUntil, broadcast, canSeeTab, dispatcherHiddenTab, isDispatcherLogin, canWrite, canOfficeOnly, dispatcherShifts, dm, getUser, getRealUser, sse, uncoveredAlerts, upcomingSms, type DispShiftSlot, type DispWeeklyRow, type SignupRow } from '../api';
 import { sendPickupNowConfirmed } from '../pickup-send-now';
+import { summaryPart, useOfficeSummaryPoll, refreshOfficeNow } from '../office-summary'; // Dec 24 speed: badges + statuses in one office request
 import { smsReasonText, textedText } from '../sms-reason';
 import { OnCallNowButton } from '../on-call'; // Oct 21 client (Cleaner Live Board): 📞 button in the header (was the On call now card)
 import { pickupColor, COLOR_CARD, finishedPill, type PickupColor } from '../pickup-color'; // Oct 21 client (Cleaner Live Board): one color per card
 import { pickupPlace, tidyAddress, driverShort } from '../pickup-label';
 import { DispatchScreen, type DispatchPanel } from '../dispatch-hub'; // Nov 2 client: Dispatchers hub; Nov 5 client: one simple Dispatch screen
-import { AdminPhonesGuide } from '../dispatch-guide'; // Nov 5 client: Admin → Dispatch setup → Forwarding & phone
+import { AdminPhonesGuide, TransferCallLink } from '../dispatch-guide'; // Nov 5 client: Admin → Dispatch setup → Forwarding & phone
 import { VoicemailPanel } from '../dispatch-voicemail'; // Nov 5 client: Admin → Dispatch setup → Voicemail
 import { WhoGetsCallsPanel } from '../dispatch-schedule'; // Nov 5 client: Admin → Dispatch setup → Who gets calls
 import { DispatcherList, shortName, type PickPerson } from '../dispatcher-picker'; // Nov 6 client: the friendly dispatcher picker
 import { askReleaseScope } from '../shifts-tools'; // Nov 6 Yakov: Release "Just this week / Every week from now on"
 import { NewEmailPopup } from '../new-email'; // Nov 3 client: send a new email from the dispatch mailbox
-import { OfficeTextPopup } from '../office-texts';
+import { OfficeTextPopup, openOfficeText } from '../office-texts';
 import { PickupTextLink } from '../pickup-text'; // Nov 4 client: Text driver / Text store on the card
+import { TasksBadge, openTask, takePendingChat } from '../task-from-message'; // Dec 10 client: Move to To-Do
+import { AnnouncementsBadge } from '../announcements-panel'; // Dec 22 client: new-announcements count
 import { TodoBadge } from '../dispatch-todo'; // Nov 3 client: Dispatch menu badge + To do tab // Nov 2 client: office texts // Oct 22 client: "need all this stuff to be neater"
 import { DriverCallButtons } from '../call-driver'; // Oct 16 client (idea 8): one-tap call the driver, logged
 import { OnlyNeedsButton, showOnlyNeeds, driversOnOf, CancelDriverWarning } from '../drivers-needed'; // Oct 23 client: "✓ Only needs N driver(s)"
 import { cx, SearchBar, DateInput, DisplayToggles, Tip } from '../design';
 import { SteadyOpenNote } from '../steady-open'; // Nov 6 Yakov: usual driver off — open for others
 import { ChatThread } from '../chat-thread';
+import { DispatcherChat, DispatchChatBadge } from '../dispatcher-chat'; // Dec 17 client: dispatcher chat
+import { PantryStockPanel } from '../pantry-panel'; // Dec 21 Moshe: Pantry Stock
+import { AnnouncementsPanel } from '../announcements-panel'; // Dec 20 Yakov: Announcements
+import { RecentSendsPanel } from '../recent-sends-panel'; // Dec 21 #8: Recent sends
 import { PickupTextLines, useMinuteNow, fmtSendTime, markSending, clearSending, afterSendAnswer, useSendingSince } from '../text-recipients'; // Oct 21 client: + minute clock, send time. Oct 11 client: who got the pickup text; Oct 12: next text + times sent on the card
 // Tabbed wrapper components consolidating the "Chat" and "Admin" sub-items
 // (batch abc820 Aug 11 · nav consolidation). Defined below in this file.
@@ -92,6 +100,7 @@ const MyShiftPanel = lazyNamed(() => import('../my-shift-panel'), 'MyShiftPanel'
 const DispatcherAttendancePanel = lazyNamed(() => import('../dispatcher-attendance'), 'DispatcherAttendancePanel');
 const CalendarPanel = lazyNamed(() => import('./CalendarPanel'), 'CalendarPanel');
 const OfficePhonePanel = lazyNamed(() => import('../office-phone-panel'), 'OfficePhonePanel');
+const DispatchGroupPanel = lazyNamed(() => import('../dispatch-group'), 'DispatchGroupPanel'); // Nov 23 client: 👥 Dispatcher group
 const DispatchReportsPanel = lazyNamed(() => import('../dispatch-reports'), 'DispatchReportsPanel'); // Nov 3 client: dispatcher reports (admins)
 const NumbersPage = lazyNamed(() => import('../numbers-page'), 'NumbersPage'); // Oct 21 client
 const CheckupPage = lazyNamed(() => import('../checkup-page'), 'CheckupPage'); // Oct 16 client
@@ -109,13 +118,16 @@ import { readCoordNav, writeCoordNav, patchCoordNav } from '../nav-state';
 import { AdminPickupDetail, RepostButton } from './AdminPickupDetail';
 import { StorePhotoThumb } from '../store-photo'; // Oct 14 client
 import { Plus, KeyRound, UserPlus2, Inbox } from 'lucide-react'; // Inbox: Food Donations nav (Oct 18: admins see it again)
-import { nyToday, fmtDateTimeEastern, fmtDay, repostedLabel, isPastDueNy } from '../time-format';
+import { nyToday, fmtDateTimeEastern, fmtDay, repostedLabel, isPastDueNy, nyWallMs } from '../time-format'; // Dec 23: nyWallMs = pickup time in New York
 import { RunTag, runPlaceOf } from '../runs'; // Oct 30 client: 🚚 Run to Lakewood / Fallsburg
+import { DROPOFF } from '../dropoff'; // Dec 22 client: a Live Board delivery hides the center as its start
 const WhatsNewPanel = lazyNamed(() => import('../whats-new'), 'WhatsNewPanel'); // Nov 3 client: speed
 import { StoreTextLines } from '../food-check'; // Oct 13 client: food check / donor told / CANCEL on the card
 import { SignupsPanel, SignupsBadge } from '../signups-panel'; // Oct 11 client: New sign-ups inbox
+import { OpenDoorButton } from '../door'; // Nov 16 client
 import { OfficeAlertsBell, PhoneAlertsButton } from '../office-alerts'; // Oct 11 client: dispatcher alerts
-import { OfficePhone } from '../office-phone'; // Oct 20 client: office phone (Reliable PBX) — caller pop-up, click-to-call
+import { DriverFinderModal } from '../driver-finder'; // Nov 11 client: map red pickup → Find a driver near here
+import { OfficePhone, callNumber } from '../office-phone'; // Oct 20 client: office phone (Reliable PBX) — caller pop-up, click-to-call
 import { HelpMenu } from '../help-guide'; // Oct 14 client: Help (?) — welcome tour + guide
 import { ReportProblemLink } from '../report-problem'; // Oct 14 client: Report a problem
 import { submittedByLabel } from '../submitted-by'; // Oct 14 client: who filled out the form
@@ -125,12 +137,13 @@ import { startScreenTimer } from '../speed-report'; // Oct 16 client: slow scree
 import { STATUS, dayText, displayPhone, msgWhen, personFull, shortAddress, shortAddressOf, statusKeyOf, stripUnit, todayYmd, whenAt, whenText, type StatusKey } from '../display'; // Oct 23 client: same style everywhere
 import { Name, StatusPill } from '../display-ui';
 import { MyDispatchSettings } from '../dispatcher-prefs'; // Nov 5 client: a dispatcher's own reminder / thank-you
+import { MyDispatchCard, MyWeek } from '../my-dispatch'; // Dec 22 client: Take / End my dispatching, my ring number, my week
 import { ViewSwitch, DispatcherPreviewBanner } from '../view-switch'; // Oct 29 client: one login per person; Nov 4 Yakov: Dispatcher view; Nov 5 client: one "View: Office ▾" switch
 import { SendSignupLinkButton } from '../signup-link'; // Nov 4 Yakov: send the sign-up link
-import { useCoverage, COVER_HEX, COVER_WORD, COVERAGE_FOCUS_EVENT, COVERAGE_OPEN_EVENT, emitCoverage, nextPickupText } from '../coverage-panel'; // Oct 30 client: Coverage map
+import { useCoverage, COVER_HEX, COVER_WORD, COVERAGE_FOCUS_EVENT, COVERAGE_OPEN_EVENT, emitCoverage, nextPickupText } from '../coverage-shared'; // Oct 30 client: Coverage map; Dec 24 speed: the panel itself loads only when the Coverage map opens
 import type { CoverageStore } from '../api';
 
-type TabKey = 'my-shift' | 'holiday-sms' | 'tasks' | 'calendar' | 'live' | 'pickups' | 'volunteers' | 'suppliers' | 'reports' | 'chat-stores' | 'chat-volunteers' | 'sms-combo' | 'dispatchers-combo' | 'steady' | 'shifts' | 'center-help' | 'settings' | 'neighborhoods' | 'coverage' | 'change-password' | 'recruiting' | 'prospects' | 'app-usage' | 'kiosk-activity' | 'driver-replies' | 'emails' | 'donations' | 'driver-messages' | 'whats-new' | 'signups' | 'who-gets-texts' | 'texting-rules' | 'bug-reports' | 'checkup' | 'numbers' | 'food-handle' | 'dispatch-setup' | 'dispatch-reports'; // Nov 5 client: + Admin → Dispatch setup, Reports → Dispatchers; Oct 30 client: + Food to handle; Oct 21 client: + Numbers; Oct 16 client: + Check-up; Oct 16 client: + Bug reports; Oct 11 client: + New sign-ups, + Who gets texts; Oct 14 client: + How texting works
+type TabKey = 'my-shift' | 'holiday-sms' | 'tasks' | 'calendar' | 'live' | 'pickups' | 'volunteers' | 'suppliers' | 'reports' | 'chat-stores' | 'chat-volunteers' | 'sms-combo' | 'dispatchers-combo' | 'steady' | 'shifts' | 'center-help' | 'settings' | 'neighborhoods' | 'coverage' | 'change-password' | 'recruiting' | 'prospects' | 'app-usage' | 'kiosk-activity' | 'driver-replies' | 'emails' | 'donations' | 'driver-messages' | 'whats-new' | 'signups' | 'who-gets-texts' | 'texting-rules' | 'bug-reports' | 'checkup' | 'numbers' | 'food-handle' | 'dispatch-setup' | 'dispatch-reports' | 'chat-dispatchers' | 'pantry' | 'announcements' | 'recent-sends'; // Nov 5 client: + Admin → Dispatch setup, Reports → Dispatchers; Oct 30 client: + Food to handle; Oct 21 client: + Numbers; Oct 16 client: + Check-up; Oct 16 client: + Bug reports; Oct 11 client: + New sign-ups, + Who gets texts; Oct 14 client: + How texting works
 // Oct 9 client: one "Driver messages" inbox — Texts / App chat / Replies to pickup texts.
 // Oct 11 client: + Code words (every word drivers can text, and who used it).
 type DmSub = 'texts' | 'chat' | 'replies' | 'words' | 'whatsapp';
@@ -155,14 +168,14 @@ const NAV_ITEMS: { key: TabKey; label: string; icon: any; section?: 'top' | 'cha
   // #coord/steady links are redirected below.
   { key: 'volunteers',     label: 'Drivers',        icon: Users,         section: 'top' }, // Oct 9 client: was "Volunteers" 
   { key: 'signups',        label: 'New sign-ups',   icon: UserPlus2,     section: 'top' }, // Oct 11 client: approve new drivers
-  { key: 'suppliers',      label: 'Suppliers',      icon: Store,         section: 'top' },
+  { key: 'suppliers',      label: 'Stores',      icon: Store,         section: 'top' },
   { key: 'prospects',      label: 'Prospects',      icon: UserPlus2,     section: 'top' },
   { key: 'shifts',         label: 'Dispatching Shifts', icon: Calendar,  section: 'top' },
   { key: 'center-help',    label: 'Center Help',    icon: Calendar,      section: 'top' },
   { key: 'coverage',       label: 'Coverage map',   icon: ShieldCheck,   section: 'top' }, // Oct 9 client: one name
   { key: 'my-shift',       label: 'My Dispatch',    icon: Calendar,      section: 'top' }, // Oct 2: dispatchers only; Nov 2 client: their dispatch home (calls + forwarding)
-  { key: 'tasks',          label: 'Tasks & follow-ups', icon: ClipboardList, section: 'top' }, // Oct 2: Task Management (UI plan §6)
-  { key: 'bug-reports',    label: 'Bug reports',    icon: ClipboardList, section: 'top' }, // Oct 16 client: problem reports + comments
+  { key: 'tasks',          label: 'To-Do', icon: ClipboardList, section: 'top' }, // Oct 2: Task Management (UI plan §6)
+  { key: 'bug-reports',    label: 'Feedback',    icon: ClipboardList, section: 'top' }, // Oct 16 client: problem reports + comments
   { key: 'recruiting',     label: 'Recruiting',     icon: UserPlus2,     section: 'top' },
   { key: 'reports',        label: 'Reports',        icon: BarChart3,     section: 'top' },
   { key: 'numbers',        label: 'Numbers',        icon: BarChart3,     section: 'top' }, // Oct 21 client: daily / weekly numbers (admins)
@@ -170,6 +183,8 @@ const NAV_ITEMS: { key: TabKey; label: string; icon: any; section?: 'top' | 'cha
   { key: 'dispatch-reports', label: 'Dispatchers',  icon: BarChart3,     section: 'top' }, // Nov 5 client: was Dispatch → Reports (admins)
   // Chat section — consolidated from 6+ items to 3.
   { key: 'chat-stores',    label: 'Chat: Stores',      icon: MessageSquare, section: 'chat' },
+  { key: 'chat-dispatchers', label: 'Chat: Dispatchers', icon: MessageSquare, section: 'chat' }, // Dec 17 client: dispatcher chat
+  { key: 'recent-sends',   label: 'Recent sends',      icon: MessageSquare, section: 'chat' }, // Dec 21 #8: texts + WhatsApp that went out
   { key: 'driver-messages',label: 'Driver messages',   icon: MessageSquare, section: 'chat' }, // Oct 9 client
   { key: 'who-gets-texts', label: 'Who gets texts',    icon: MessageSquare, section: 'chat' }, // Oct 11 client: everyone on/off texts and why
   { key: 'texting-rules',  label: 'How texting works', icon: MessageSquare, section: 'chat' }, // Oct 14 client: all the texting rules in plain words
@@ -184,6 +199,8 @@ const NAV_ITEMS: { key: TabKey; label: string; icon: any; section?: 'top' | 'cha
   // Aug 23 client fix 4: Office Sign-In removed from nav. Legacy tool the
   // client no longer uses; Kiosk Activity replaces it.
   { key: 'kiosk-activity', label: 'Kiosk Activity', icon: ClipboardList, section: 'admin' },
+  { key: 'pantry',         label: 'Pantry Stock',   icon: ClipboardList, section: 'admin' }, // Dec 21 Moshe
+  { key: 'announcements',  label: 'Announcements',   icon: MessageSquare, section: 'top' }, // Dec 20 Yakov
   { key: 'whats-new',      label: "What's new",     icon: ClipboardList, section: 'admin' }, // Oct 9 client: dated list of every update
   { key: 'app-usage',      label: 'App Usage',      icon: BarChart3,     section: 'admin' },
   // Oct 2 client fix: Neighborhoods tucked away under Admin (UI plan §9).
@@ -204,24 +221,27 @@ const NAV_GROUPS: { key: string; label: string; icon: any; tabs: TabKey[] }[] = 
   // Oct 8: hidden until the donate@ inbox goes live (client). Oct 18 client: admins only (see visibleNav).
   { key: 'donations',  label: 'Food Donations',  icon: Inbox,         tabs: ['donations'] }, // Oct 7 client
   { key: 'volunteers', label: 'Drivers',         icon: Users,         tabs: ['volunteers', 'signups'] }, // Oct 11 client: + New sign-ups tab
-  { key: 'suppliers',  label: 'Suppliers',       icon: Store,         tabs: ['suppliers'] },
+  { key: 'suppliers',  label: 'Stores',       icon: Store,         tabs: ['suppliers'] },
   { key: 'map',        label: 'Coverage map',    icon: MapPin,        tabs: ['coverage'] },
   { key: 'myshift',    label: 'My Dispatch',     icon: Calendar,      tabs: ['my-shift'] }, // Nov 2 client
-  { key: 'tasks',      label: 'Tasks & follow-ups', icon: ClipboardList, tabs: ['tasks', 'bug-reports', 'recruiting', 'prospects'] }, // Oct 16 client: + Bug reports
+  { key: 'chat',       label: 'Dispatcher chat', icon: MessageSquare, tabs: ['chat-dispatchers'] }, // Dec 22 client: "Chat belongs here" (own menu item; was a Messaging tab)
+  { key: 'announcements', label: 'Announcements', icon: MessageSquare, tabs: ['announcements'] }, // Dec 20 Yakov
+  { key: 'tasks',      label: 'To-Do', icon: ClipboardList, tabs: ['tasks', 'bug-reports', 'recruiting', 'prospects'] }, // Oct 16 client: + Bug reports
   { key: 'reports',    label: 'Reports',         icon: BarChart3,     tabs: ['reports', 'numbers', 'checkup', 'dispatch-reports'] }, // Nov 5 client: + Dispatchers // Oct 21 client: + Numbers; // Oct 16 client: + Check-up
   // Oct 9 client: Driver replies + Chat: Drivers + SMS threads are one item with tabs inside.
   // Oct 11 client: back to ONE "Messaging" item (as before Oct 9); Driver messages is its first tab.
-  { key: 'messaging',  label: 'Messaging',       icon: MessageSquare, tabs: ['driver-messages', 'who-gets-texts', 'texting-rules', 'chat-stores', 'sms-combo', 'emails'] }, // Oct 11 client: + Who gets texts; Oct 14 client: + How texting works
+  { key: 'messaging',  label: 'Messaging',       icon: MessageSquare, tabs: ['driver-messages', 'who-gets-texts', 'texting-rules', 'chat-stores', 'recent-sends', 'sms-combo', 'emails'] }, // Oct 11 client: + Who gets texts; Oct 14 client: + How texting works; Dec 21 #8: + Recent sends
   // Oct 9 client: Change password lives only here (was also under Admin).
   // Nov 3 client: Dispatch is its own menu item (was Admin → People → Dispatchers), lower down as asked.
   { key: 'dispatch',   label: 'Dispatch',        icon: ShieldCheck,   tabs: ['dispatchers-combo'] },
   { key: 'password',   label: 'Change password', icon: KeyRound,      tabs: ['change-password'] },
-  { key: 'admin',      label: 'Admin',           icon: Settings,      tabs: ['shifts', 'center-help', 'dispatch-setup', 'holiday-sms', 'kiosk-activity', 'app-usage', 'whats-new', 'settings', 'neighborhoods'] }, // Nov 5 client: + Dispatch setup
+  { key: 'admin',      label: 'Admin',           icon: Settings,      tabs: ['shifts', 'center-help', 'pantry', 'dispatch-setup', 'holiday-sms', 'kiosk-activity', 'app-usage', 'whats-new', 'settings', 'neighborhoods'] }, // Nov 5 client: + Dispatch setup
 ];
 const groupOfTab = (t: TabKey) => NAV_GROUPS.find((g) => g.tabs.includes(t));
 // Oct 5 client (declutter #5): Admin's 9 tabs shown as 3 groups.
 const ADMIN_SUBGROUPS: { label: string; tabs: TabKey[] }[] = [
   { label: 'People',   tabs: ['shifts', 'center-help'] },
+  { label: 'Center',   tabs: ['pantry'] }, // Dec 21 Moshe: Pantry Stock
   { label: 'Dispatch settings', tabs: ['dispatch-setup'] }, // Nov 5 client
   { label: 'Activity', tabs: ['kiosk-activity', 'app-usage', 'whats-new'] },
   { label: 'Settings', tabs: ['holiday-sms', 'settings', 'neighborhoods'] },
@@ -234,6 +254,7 @@ type PiRow = {
   id: number; scheduled_date: string; scheduled_time: string; status: string;
   suppliers: string | null; supplier_address: string | null;
   supplier_city?: string | null; supplier_logo_url?: string | null;
+  supplier_contact_name?: string | null; supplier_contact_phone?: string | null;
   estimated_quantity?: string | null;
   // One-time-pickup fields (present when no supplier_id is attached to the row).
   contact_name: string | null; contact_phone: string | null;
@@ -288,6 +309,8 @@ export function CoordinatorPortal() {
   // C1 Aug 13 — pickup detail is now a modal (see modalPickupId), no route
   // navigation from Live Board rows. useNavigate() call removed.
   const qc   = useQueryClient();
+  // Dec 24 speed: ONE timer refreshes every badge / status on screen together (one request every 30 s, none while hidden).
+  useOfficeSummaryPoll(qc);
   // Refresh-persistence (client Sep 2): restore the section from the URL hash
   // so a reload stays put instead of bouncing to the Live Board. See nav-state.
   const [tab, setTab] = useState<TabKey>(() => {
@@ -362,6 +385,19 @@ export function CoordinatorPortal() {
     window.addEventListener('zlz:open-checkup', h);
     return () => window.removeEventListener('zlz:open-checkup', h);
   }, []);
+  // Dec 10 client: a task link (notification, a message's status) opens Tasks; "Open the conversation" opens the thread.
+  useEffect(() => {
+    const toTasks = () => { setModalPickupId(null); setTab('tasks' as TabKey); };
+    const toThread = () => { setModalPickupId(null); setDmSub('texts' as DmSub); setTab('driver-messages' as TabKey); };
+    const onHash = () => { const n = readCoordNav(); if (n.tab === 'tasks' && /^\d{1,9}$/.test(n.sub ?? '')) openTask(Number(n.sub)); };
+    // Dec 11 client: a task from App chat / Store chat opens that chat.
+    const toChat = (e: Event) => { const k = (e as CustomEvent).detail?.kind; setModalPickupId(null); if (k === 'stores') setTab('chat-stores' as TabKey); else { setDmSub('chat' as DmSub); setTab('driver-messages' as TabKey); } };
+    window.addEventListener('zlz:open-task', toTasks);
+    window.addEventListener('zlz:open-dm-thread', toThread);
+    window.addEventListener('zlz:open-chat', toChat);
+    window.addEventListener('hashchange', onHash);
+    return () => { window.removeEventListener('zlz:open-task', toTasks); window.removeEventListener('zlz:open-dm-thread', toThread); window.removeEventListener('zlz:open-chat', toChat); window.removeEventListener('hashchange', onHash); };
+  }, []);
   // Oct 21 client: the daily / weekly numbers bell alert opens Reports → Numbers.
   useEffect(() => {
     const h = () => { setModalPickupId(null); setTab('numbers' as TabKey); };
@@ -423,7 +459,7 @@ export function CoordinatorPortal() {
   // Oct 2: pick up access-level changes without a re-login.
   const [, setAccessRev] = useState(0);
   useEffect(() => {
-    api<{ user: any }>('/api/auth/me').then((r) => {
+    fetchMeShared().then((r) => { // Dec 24 speed: the same one /auth/me as the rest of the page
       const cur = getRealUser(); // Nov 4: never save the dispatcher preview
       if (!cur || !r?.user) return;
       const next = r.user.accessSections ?? null;
@@ -525,7 +561,7 @@ export function CoordinatorPortal() {
       const stop = () => ctl.abort();
       signal?.addEventListener('abort', stop);
       const t = setTimeout(stop, 30_000);
-      return api<{ data: PiRow[] }>(`/api/pickup-instances?from=${fromDate}&to=${inAMonth}&openSince=${shiftDay(today, -1)}`, { signal: ctl.signal })
+      return api<{ data: PiRow[] }>(`/api/pickup-instances?from=${fromDate}&to=${inAMonth}&openSince=${shiftDay(today, isDispatcherLogin() ? -2 : -1)}`, { signal: ctl.signal })
         .finally(() => { clearTimeout(t); signal?.removeEventListener('abort', stop); });
     },
     // abc881 (Aug 19): admin was seeing claimed pickups still bucketed under
@@ -608,6 +644,11 @@ export function CoordinatorPortal() {
         errorStreak = 0;
         setLiveOpen(true);
         refreshPickups(); // Oct 16 client: was an immediate refetch per event
+      } else if (type === 'office-alert') {
+        // Dec 24 speed: a new bell alert → the bell (pop-up + sound) and the counts now, in one request.
+        // (The bell itself is polled only once a minute.)
+        errorStreak = 0;
+        refreshOfficeNow(qc);
       } else if (type === 'office-call' && data) {
         // Oct 20 client: office phone — someone is calling → the caller pop-up (office-phone.tsx).
         try { window.dispatchEvent(new CustomEvent('zlz:office-call', { detail: JSON.parse(data) })); } catch { /* bad event */ }
@@ -630,6 +671,7 @@ export function CoordinatorPortal() {
           relay('open');
         });
         es.addEventListener('pickup-changed', () => relay('pickup-changed'));
+        es.addEventListener('office-alert', () => relay('office-alert')); // Dec 24 speed
         es.addEventListener('office-call', (ev) => relay('office-call', String((ev as MessageEvent).data ?? '')));
         es.addEventListener('error', () => {
           errorStreak++;
@@ -685,9 +727,9 @@ export function CoordinatorPortal() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const supplierPlaces: Place[] = (suppliers.data?.data ?? []).slice(0, 200).map((s: any) => ({
+  const supplierPlaces: Place[] = useMemo(() => (suppliers.data?.data ?? []).slice(0, 200).map((s: any) => ({
     id: s.id, name: s.name, status: s.status ?? 'active',
-  }));
+  })), [suppliers.data?.data]);
 
   // Determines what the map and feed pane render. Live = everything; the
   // entity tabs narrow to one type. Reports/Map have their own treatment.
@@ -717,7 +759,7 @@ export function CoordinatorPortal() {
   const allPickups = pickups.data?.data ?? [];
   const nowDate = new Date();
   const nowMs2 = nowDate.getTime();
-  const endOfTodayMs = new Date(nowDate.getFullYear(), nowDate.getMonth(), nowDate.getDate(), 23, 59, 59).getTime();
+  const endOfTodayMs = nyWallMs(nyToday(), '23:59:59'); // Dec 24 bug: midnight in New York, like the pickup times (was the phone's midnight)
   // client Aug 12 — 'missed' joins the closed-set. The 15-min auto-missed
   // sweeper (backend: auto-missed-sweeper.ts) flips old orphan pickups to
   // 'missed', which should drop them from Needs-a-Driver / Live board /
@@ -736,7 +778,7 @@ export function CoordinatorPortal() {
     if (status === 'picked_up') return false;
     if ((p as any).cancelled_at) return false;
     if (p.is_test) return false;
-    const when = new Date(p.scheduled_date.slice(0,10) + 'T' + (p.scheduled_time || '00:00:00')).getTime();
+    const when = nyWallMs(p.scheduled_date, p.scheduled_time);
     const inWindow = when >= (nowMs2 - 30 * 60_000) && when <= endOfTodayMs;
     const isOverdueUnresolved = when < nowMs2;
     return inWindow || isOverdueUnresolved;
@@ -765,7 +807,7 @@ export function CoordinatorPortal() {
       const activeSignups = ((p as any).signups ?? [])
         .filter((s: any) => !s.released_at).length;
       if (activeSignups > 0) return false;
-      const startMs = new Date(p.scheduled_date.slice(0,10) + 'T' + (p.scheduled_time || '00:00:00')).getTime();
+      const startMs = nyWallMs(p.scheduled_date, p.scheduled_time);
       const windowEndMs = (p as any).must_pickup_by
         ? new Date((p as any).must_pickup_by).getTime()
         : startMs + 60 * 60_000;
@@ -773,14 +815,12 @@ export function CoordinatorPortal() {
     });
   }, [allPickups]);
   const upcomingList = useMemo(() => {
-    const todayStart = new Date(); todayStart.setHours(0, 0, 0, 0);
-    const todayStartMs = todayStart.getTime();
+    const t = nyToday(); // Dec 24 bug: today in New York, not the phone's day
     return allPickups
       .filter((p) => {
         const status = String(p.status || '').toLowerCase();
         if (DONE_STATUSES.includes(status)) return false;
-        const dayMs = new Date(p.scheduled_date.slice(0,10) + 'T00:00:00').getTime();
-        return dayMs >= todayStartMs;
+        return String(p.scheduled_date).slice(0, 10) >= t;
       })
       .sort((a, b) => (a.scheduled_date + a.scheduled_time).localeCompare(b.scheduled_date + b.scheduled_time));
   }, [allPickups]);
@@ -813,6 +853,33 @@ export function CoordinatorPortal() {
       .sort((a, b) => (showsUnderToday(a) ? '' : String(a.scheduled_time)).localeCompare(showsUnderToday(b) ? '' : String(b.scheduled_time)));
   }, [allPickups]);
 
+  // #2 Dec 21 client: dispatcher pickup view = last 48h + today only
+  // (hide previous / scheduled / steady). Office keeps the full view.
+  const dispRecentList = useMemo(() => {
+    const t = nyToday();
+    const cutoffMs = Date.now() - 48 * 3600e3;
+    return allPickups
+      .filter((p) => !p.is_test)
+      .filter((p) => !scheduleOnlyCancel(p))
+      .filter((p) => {
+        const day = String(p.scheduled_date).slice(0, 10);
+        if (day === t || showsUnderToday(p)) return true;
+        if (day > t) return false; // never show future / scheduled to a dispatcher
+        const whenMs = nyWallMs(day, p.scheduled_time);
+        return whenMs >= cutoffMs;
+      })
+      // Dec 25 owner: "The pickup screen should show the same as the live board" â€” earliest first (was newest first).
+      .sort((a, b) => (a.scheduled_date + a.scheduled_time).localeCompare(b.scheduled_date + b.scheduled_time));
+  }, [allPickups]);
+
+  // #2: dispatchers only see Recent / Needs attention / Close out â€” if a
+  // hidden sub-tab was remembered, snap back to Recent.
+  useEffect(() => {
+    if (isDispatcherLogin() && pickupsSubTab !== 'today') { // Dec 22 client: "only 48 hrs, no other tabs"
+      setPickupsSubTab('today');
+    }
+  }, [pickupsSubTab]);
+
   // Oct 21 client (Cleaner Live Board): the WHOLE day (earlier finished / cancelled ones too, shown grey),
   // + still-open pickups from an earlier day that have no driver (they stay until someone resolves them).
   const liveDayPickups = useMemo(() => {
@@ -833,10 +900,10 @@ export function CoordinatorPortal() {
     if (tab === 'live') return liveDayPickups;
     if (tab !== 'pickups') return allPickups;
     if (pickupsSubTab === 'attention') return attentionList;
-    if (pickupsSubTab === 'today') return todayList;
+    if (pickupsSubTab === 'today') return isDispatcherLogin() ? dispRecentList : todayList;
     // list / history / calendar / recurring render their own panels.
     return [];
-  }, [tab, liveDayPickups, allPickups, pickupsSubTab, attentionList, todayList]);
+  }, [tab, liveDayPickups, allPickups, pickupsSubTab, attentionList, todayList, dispRecentList]);
 
   // Counts derive from the SAME arrays the feed uses — count and list can no
   // longer disagree.
@@ -845,8 +912,9 @@ export function CoordinatorPortal() {
     upcoming: upcomingList.length,
     completed: completedList.length,
     history: historyList.length,
-    today: todayList.length,
-  }), [attentionList, upcomingList, completedList, historyList, todayList]);
+    // #2 Dec 21: dispatcher 'Recent' tab shows today+48h, so its badge must too.
+    today: isDispatcherLogin() ? dispRecentList.length : todayList.length,
+  }), [attentionList, upcomingList, completedList, historyList, todayList, dispRecentList]);
 
   // Subtitle count = pickups NOT yet completed within the current feed scope
   // (§1.3 — Completed pickups must not remain in the upcoming count).
@@ -867,51 +935,8 @@ export function CoordinatorPortal() {
   }, [feedPickups, pickupSearch, liveFocus, allPickups, tab]);
   const groups = useMemo(() => groupByDate(searchedFeed), [searchedFeed]);
 
-  // Operational counters for the Live Board tiles.
-  const nowMs = Date.now();
-  // abc901 (Aug 21): "Waiting" chip must reconcile EXACTLY with the Pickups
-  // → attention sub-tab list it links to. Previously used a smaller closed-set
-  // (missing 'missed') and counted any signup row (including released ones),
-  // producing 68 vs. a list of 2. Now mirrors pickupsSubCounts.attention:
-  // DONE_STATUSES (incl. 'missed'), only ACTIVE signups block, past-window,
-  // and not supplier-posted.
-  const overdueCount = allPickups.filter((p) => {
-    const status = String(p.status || '').toLowerCase();
-    if (DONE_STATUSES.includes(status)) return false;
-    if ((p as any).cancelled_at) return false;
-    // Oct 7 client: store posts now use the standard open window, so they
-    // can be overdue like any pickup (was skipped, client abc792).
-    // Tier-2 fix #10: xyz122 test/dry-run pickups leak into the operational
-    // "Waiting" chip — office was seeing a red count for rows that are hidden
-    // from every driver-facing surface.
-    if (p.is_test) return false;
-    if ((p as any).dropOffOnly) return false; // Oct 22 client: drop-off steady days never wait for a driver
-    const activeSignups = ((p as any).signups ?? [])
-      .filter((s: any) => !s.released_at).length;
-    if (activeSignups > 0) return false;
-    const startMs = new Date(p.scheduled_date.slice(0, 10) + 'T' + (p.scheduled_time || '00:00:00')).getTime();
-    const endMs   = p.must_pickup_by ? new Date(p.must_pickup_by).getTime() : startMs + 60 * 60_000;
-    return endMs < nowMs;
-  }).length;
-  // abc901 (Aug 21): "Unassigned · 7d" was including cancelled + missed +
-  // completed pickups because the filter only checked signup count. Add the
-  // same DONE_STATUSES + cancelled_at exclusion the upcoming list uses.
-  const unassignedThisWeek = allPickups.filter((p) => {
-    const status = String(p.status || '').toLowerCase();
-    if (DONE_STATUSES.includes(status)) return false;
-    if ((p as any).cancelled_at) return false;
-    // Tier-2 fix #10: exclude test/dry-run pickups from the header count so
-    // the chip reflects real driver-facing work.
-    if (p.is_test) return false;
-    const activeSignups = ((p as any).signups ?? [])
-      .filter((s: any) => !s.released_at).length;
-    if (activeSignups > 0) return false;
-    const startMs = new Date(p.scheduled_date.slice(0, 10) + 'T' + (p.scheduled_time || '00:00:00')).getTime();
-    return startMs >= nowMs && startMs <= nowMs + 7 * 24 * 3600e3;
-  }).length;
-
-  // Oct 5: header count buttons removed; counts kept for future use.
-  void overdueCount; void unassignedThisWeek;
+  // Dec 20: removed two unused Live Board counters (overdueCount / unassignedThisWeek)
+  // — each ran a full-array filter on every render but was never shown.
 
   // Nov 6 client: the dispatcher on shift signs out while the next one hasn't signed in → "Call him before you go?"
   const leave = useLeaveGuard('Sign out anyway');
@@ -924,6 +949,9 @@ export function CoordinatorPortal() {
   // Oct 11 client: the old "New SMS reply" toaster is now part of the dispatcher alerts
   // (OfficeAlertsBell in the header): text replies, waiting pickups, gave-backs — one pop-up + sound.
   const [phoneMenu, setPhoneMenu] = useState(false);
+  // Dec 24 client: "Change password" sits down next to Sign out (not in the main list).
+  const pwGroup = visibleGroups.find((g) => g.key === 'password');
+  const menuGroups = visibleGroups.filter((g) => g.key !== 'password');
 
   return (
     <div className="min-h-screen bg-cream flex">
@@ -937,14 +965,14 @@ export function CoordinatorPortal() {
           </div>
         </div>
         <nav className="px-3 mt-2 flex-1 overflow-y-auto">
-          {visibleGroups.map((g) => (
+          {menuGroups.map((g) => (
             <button key={g.key} onClick={() => openGroup(g)} onMouseEnter={() => preloadGroup(g)} onFocus={() => preloadGroup(g)}
                     className={cx('w-full flex items-center gap-3 px-3 py-3 rounded-[10px] text-[15px] font-bold haptic relative',
                                   g.tabs.includes(tab) ? 'bg-paper/15 text-paper' : 'text-[#cfe0c8] hover:bg-paper/5')}>
               <g.icon size={20} />
               {g.label}
               {g.key === 'messaging' && <DriverMessagesBadge />}
-              {g.key === 'volunteers' && <SignupsBadge />}{/* Oct 11 client: new sign-ups waiting */}{g.key === 'dispatch' && <TodoBadge />}
+              {g.key === 'volunteers' && <SignupsBadge />}{/* Oct 11 client: new sign-ups waiting */}{g.key === 'dispatch' && <TodoBadge />}{g.key === 'tasks' && <TasksBadge />}{g.key === 'announcements' && <AnnouncementsBadge />}{g.key === 'chat' && <DispatchChatBadge />}{/* Dec 22 client: unread dispatcher chat */}
             </button>
           ))}
 
@@ -961,7 +989,13 @@ export function CoordinatorPortal() {
         </nav>
 
         <div className="px-3 py-3 border-t border-paper/10">
+          <TransferCallLink />{/* Dec 9 client */}
           <ReportProblemLink />{/* Oct 14 client */}
+          {pwGroup && (
+            <button onClick={() => openGroup(pwGroup)} className={cx('w-full flex items-center gap-2 px-3 py-2 rounded-[10px] text-[12px] font-bold hover:bg-paper/5 haptic', pwGroup.tabs.includes(tab) ? 'text-paper' : 'text-[#a9c2a0]')}>
+              <KeyRound size={15} /> Change password
+            </button>
+          )}
           <button onClick={signOut} className="w-full flex items-center gap-2 px-3 py-2 rounded-[10px] text-[12px] font-bold text-[#a9c2a0] hover:bg-paper/5 haptic">
             <LogOut size={15} /> Sign out
           </button>
@@ -987,18 +1021,26 @@ export function CoordinatorPortal() {
           </div>
           {phoneMenu && (
             <div className="absolute left-0 right-0 top-full z-[1500] bg-forest-deep border-t border-paper/10 px-2 pb-3 pt-1 shadow-lift">
-              {visibleGroups.map((g) => (
+              {menuGroups.map((g) => (
                 <button key={g.key} onClick={() => { setPhoneMenu(false); openGroup(g); }}
                         className={cx('w-full flex items-center gap-3 px-3 py-3 rounded-[10px] text-[15px] font-bold haptic',
                                       g.tabs.includes(tab) ? 'bg-paper/15 text-paper' : 'text-[#cfe0c8]')}>
                   <g.icon size={18} /> {g.label}
                   {g.key === 'messaging' && <DriverMessagesBadge />}
-                  {g.key === 'volunteers' && <SignupsBadge />}{/* Oct 11 client: new sign-ups waiting */}{g.key === 'dispatch' && <TodoBadge />}
+                  {g.key === 'volunteers' && <SignupsBadge />}{/* Oct 11 client: new sign-ups waiting */}{g.key === 'dispatch' && <TodoBadge />}{g.key === 'tasks' && <TasksBadge />}{g.key === 'announcements' && <AnnouncementsBadge />}{g.key === 'chat' && <DispatchChatBadge />}{/* Dec 22 client: unread dispatcher chat */}
                 </button>
               ))}
+              {/* Dec 9 client: transfer a forwarded call */}
+              <TransferCallLink onClick={() => setPhoneMenu(false)}
+                                className="w-full flex items-center gap-3 px-3 py-3 rounded-[10px] text-[14px] font-bold text-[#a9c2a0] haptic" />
               {/* Oct 14 client: Report a problem */}
               <ReportProblemLink onClick={() => setPhoneMenu(false)}
                                  className="w-full flex items-center gap-3 px-3 py-3 rounded-[10px] text-[14px] font-bold text-[#a9c2a0] haptic" />
+              {pwGroup && (
+                <button onClick={() => { setPhoneMenu(false); openGroup(pwGroup); }} className="w-full flex items-center gap-3 px-3 py-3 rounded-[10px] text-[14px] font-bold text-[#a9c2a0] haptic">
+                  <KeyRound size={16} /> Change password
+                </button>
+              )}
               <button onClick={signOut} className="w-full flex items-center gap-3 px-3 py-3 rounded-[10px] text-[14px] font-bold text-[#a9c2a0] haptic">
                 <LogOut size={16} /> Sign out
               </button>
@@ -1026,7 +1068,7 @@ export function CoordinatorPortal() {
                 )}
               </div>
               <div className="text-[12.5px] text-muted">
-                {TAB_SUB[tab]}
+                {tab === 'pickups' && isDispatcherLogin() ? 'Last 48 hours' : TAB_SUB[tab]}{/* Dec 22: dispatchers only have the last-48-hours list */}
                 {/* abc889 (Aug 20): the "N upcoming" trailer was a shifts-tab
                     stat that leaked into every other page's header. Only
                     surface it where it's contextually meaningful.
@@ -1036,7 +1078,7 @@ export function CoordinatorPortal() {
                     happened to be empty (e.g. Attention=0) even though 193
                     pickups sat in the Upcoming sub-tab. Use the real
                     unfiltered count from pickupsSubCounts on that tab. */}
-                {tab === 'pickups' && (
+                {tab === 'pickups' && !isDispatcherLogin() && (
                   <> · {pickupsSubCounts.upcoming} upcoming</>
                 )}
                 {tab === 'shifts' && (
@@ -1053,7 +1095,7 @@ export function CoordinatorPortal() {
               </div>
             )}
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2 min-w-0">{/* Dec 22: wraps on a 360px phone */}
             {/* Oct 2 client fix (UI plan §1): global New / search / download
                 removed — each page has its own add, search and export. */}
             {tab === 'live' && writeOk && (
@@ -1067,6 +1109,7 @@ export function CoordinatorPortal() {
             {tab === 'volunteers' && writeOk && <SendSignupLinkButton />}{/* Nov 4 Yakov: send the volunteer sign-up link */}
             <ViewSwitch />{/* Nov 5 client: View: Office / Dispatcher / Driver (dispatchers: Dispatcher / Driver) */}
             {/* Oct 11 client: dispatcher alerts — bell, pop-ups with sound, phone alerts. */}
+            <OpenDoorButton />{/* Nov 16 client: open the front door */}
             <OfficeAlertsBell onOpenPickup={(id) => setModalPickupId(id)} onOpenMessages={() => openDriverMessages('texts')} />
             <OfficeTextPopup />{/* Nov 3: 💬 Text opens here as a pop-up */}<NewEmailPopup />{/* Nov 3 client: ✉️ New email / ✉️ Email */}<OfficePhone />{/* Oct 20 client: office phone — caller pop-ups (bottom-right) + desk-phone calling */}
             {/* Oct 14 client: Help (?) — welcome tour, guide, Report a problem */}
@@ -1137,7 +1180,8 @@ export function CoordinatorPortal() {
             {/* Oct 22 client: "taken, no kiosk sign-in" back at the TOP of the Live Board, as before the redesign —
                 a compact strip that stays on top while the list scrolls ("🏷️ 3 taken, no kiosk sign-in"; tap = the list
                 with Mark done / Mark missed / 💬 Ask driver: dropped off?). */}
-            {tab === 'live' && <NotCheckedInSection strip />}
+            {/* Dec 19 client: the "taken, no kiosk sign-in" strip is office/admin only, not for a regular dispatcher. */}
+            {tab === 'live' && !isDispatcherRole && <NotCheckedInSection strip />}
             {tab === 'live' && <PickupSearchBar value={pickupSearch} onChange={setPickupSearch} />}
             {/* Oct 5 client (declutter #3): on duty, one short line. Oct 21 client (Cleaner Live Board): the count
                 words ("2 overdue, need a driver", "1 to confirm" …) are gone — the card colors say it; + when the
@@ -1190,6 +1234,10 @@ export function CoordinatorPortal() {
               <ShiftsPanel />
             ) : tab === 'center-help' ? (
               <CenterHelpStandalonePanel />
+            ) : tab === 'pantry' ? (
+              <PantryStockPanel />
+            ) : tab === 'announcements' ? (
+              <AnnouncementsPanel />
             ) : tab === 'app-usage' ? (
               <AppUsagePanel />
             ) : tab === 'whats-new' ? (
@@ -1251,6 +1299,10 @@ export function CoordinatorPortal() {
               <DispatchSetupPanel />
             ) : tab === 'dispatch-reports' ? (
               <DispatchReportsPanel /> // Nov 5 client: Reports → Dispatchers (was Dispatch → Reports)
+            ) : tab === 'chat-dispatchers' ? (
+              <DispatcherChat />
+            ) : tab === 'recent-sends' ? (
+              <RecentSendsPanel />
             ) : tab === 'prospects' ? (
               <ProspectsPanel />
             ) : pickups.isLoading ? (
@@ -1266,7 +1318,7 @@ export function CoordinatorPortal() {
               //    clickable / visible even when the current bucket is empty.
               <>
                 <PickupSearchBar value={pickupSearch} onChange={setPickupSearch} />
-                <PickupsSubTabStrip current={pickupsSubTab} onChange={setPickupsSubTab} counts={pickupsSubCounts} />
+                <PickupsSubTabStrip current={pickupsSubTab} onChange={setPickupsSubTab} counts={pickupsSubCounts} dispatcher={isDispatcherLogin()} />
                 {pickupsSubTab === 'calendar' ? (
                   <CalendarPanel onOpenScheduleDownload={() => setShowScheduleDownload(true)}
                                  onNavigateTab={(t, id) => { setTab(t as TabKey); if (id != null) setOpenPersonId(id); }}
@@ -1284,7 +1336,7 @@ export function CoordinatorPortal() {
                                     onAdd={writeOk ? () => setShowQuickAdd(true) : undefined} />
                 ) : groups.length === 0 ? (
                   <div className="rounded-[14px] border border-line bg-paper px-4 py-3 text-[13px] text-muted">
-                    {PICKUPS_SUB_EMPTY[pickupsSubTab]}
+                    {pickupsSubTab === 'today' && isDispatcherLogin() ? 'No pickups in the last 48 hours.' : PICKUPS_SUB_EMPTY[pickupsSubTab]}
                   </div>
                 ) : (
                   groups.map((g) => (
@@ -1295,7 +1347,7 @@ export function CoordinatorPortal() {
                       </div>
                       <div className="space-y-2.5">
                         {g.items.map((p) => (
-                          <CoordRow key={p.id} p={p}
+                          <CoordRow key={p.id} p={p} layout="live" /* Dec 24 client: the same 4-section card everywhere */ tone={pickupsTone(p)} /* Dec 24 client: + the Live Board color bar */
                                     onAssign={writeOk ? () => setPickerFor(p) : () => {}}
                                     onOpen={() => setModalPickupId(p.id)}
                                     onEdit={writeOk ? () => editPickup(p) : undefined}
@@ -1344,7 +1396,7 @@ export function CoordinatorPortal() {
                     </div>
                     <div className="space-y-2.5">
                       {g.items.map((p) => (
-                        <CoordRow key={p.id} p={p}
+                        <CoordRow key={p.id} p={p} layout="live" /* Dec 24 client: the same 4-section card everywhere */ tone={pickupsTone(p)} /* Dec 24 client: + the Live Board color bar */
                                   onAssign={writeOk ? () => setPickerFor(p) : () => {}}
                                   onOpen={() => setModalPickupId(p.id)}
                                   onEdit={writeOk ? () => editPickup(p) : undefined} />
@@ -1493,8 +1545,9 @@ export function PickupSmsModal({ pickup, volunteers, onClose }: {
     onError: (e: any) => setStatus(e?.message ?? 'send failed'),
   });
 
-  const filtered = volunteers
-    .filter((v) => !v.deletedAt && v.status !== 'inactive' && v.isAvailable !== false)
+  const roles = usePersonRoles(); // Nov 10 Yakov
+  const pickable = volunteers.filter((v) => !v.deletedAt && v.status !== 'inactive' && v.isAvailable !== false);
+  const filtered = pickable
     .filter((v) => {
       if (!q.trim()) return true;
       const hay = `${v.firstName} ${v.lastName} ${v.phonePrimary ?? ''} ${v.locationArea ?? ''}`.toLowerCase();
@@ -1520,6 +1573,7 @@ export function PickupSmsModal({ pickup, volunteers, onClose }: {
         </div>
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Filter drivers by name, area, phone…"
                className="mx-4 mt-3 mb-2 rounded-[10px] border border-line px-3 py-2 text-[13.5px] outline-none focus:border-forest" />
+        <TagPickRow drivers={pickable} selected={selected} onChange={setSelected} />
         <div className="flex-1 overflow-y-auto px-2 py-1 border-t border-line">
           {filtered.map((v) => {
             const on = selected.has(v.id);
@@ -1533,6 +1587,7 @@ export function PickupSmsModal({ pickup, volunteers, onClose }: {
                     <Name first={v.firstName} last={v.lastName} />
                   </div>
                   <div className="text-[11.5px] text-muted truncate">{v.phonePrimary ? displayPhone(v.phonePrimary) : '—'} · {v.locationArea ?? 'no area'}</div>
+                  <RoleTags r={rolesOf(roles.data?.data, v.id)} className="mt-0.5" />
                 </div>
               </button>
             );
@@ -1596,7 +1651,13 @@ export function DriverPickerModal({ pickup, volunteers, onClose, onChanged, clos
     mutationFn: (a: { vid: number; extra?: boolean; v?: any }) => api(`/api/pickup-instances/${pickup.id}/volunteers`,
       { method: 'POST', body: JSON.stringify({ volunteerId: a.vid, extra: a.extra === true }) }),
     onMutate: () => setErr(null),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['admin-pickups'] }); onChanged(); onClose(); },
+    onSuccess: (r: any, a) => {
+      qc.invalidateQueries({ queryKey: ['admin-pickups'] }); onChanged(); onClose();
+      // Nov 16 client: "it should say that person will get a text message"
+      const v = a.v ?? pool.find((x) => Number(x.id) === a.vid);
+      const nm = v ? `${v.firstName ?? v.first_name ?? ''} ${v.lastName ?? v.last_name ?? ''}`.trim() : 'The driver';
+      uiNotify(r?.data?.texting === false ? `${nm} is on it. No text was sent: their texts are off.` : `${nm} is on it and got a text with the pickup details.`, r?.data?.texting === false ? 'info' : 'ok');
+    },
     // Someone already took it in the app or by text — ask before adding a second driver.
     onError: (e: any, a) => {
       if (e?.body?.error === 'already_covered') {
@@ -1607,7 +1668,7 @@ export function DriverPickerModal({ pickup, volunteers, onClose, onChanged, clos
     },
   });
   const removeMut = useMutation({
-    mutationFn: (vid: number) => api<any>(`/api/pickup-instances/${pickup.id}/volunteers/${vid}`, { method: 'DELETE' }),
+    mutationFn: ({ vid, more }: { vid: number; more: boolean }) => removeDriverAsked(Number(pickup.id), vid, more, Number(pickup.slots_capacity ?? 1) || 1),
     onMutate: () => setErr(null),
     // Oct 11 client: say what happened — driver told + pickup re-sent as new (or why not).
     onSuccess: (r: any) => { qc.invalidateQueries({ queryKey: ['admin-pickups'] }); onChanged(); const n = r?.data?.driverRemoved?.notice; if (n) uiNotify(n, Number(r?.data?.driverRemoved?.resend?.sent ?? 0) > 0 ? 'ok' : 'info'); },
@@ -1635,7 +1696,7 @@ export function DriverPickerModal({ pickup, volunteers, onClose, onChanged, clos
   });
   const onCallQ = useQuery({
     queryKey: ['on-call-now'],
-    queryFn: () => api<{ data: Array<{ volunteerId: string }> }>('/api/on-call/now'),
+    queryFn: () => summaryPart<{ data: Array<{ volunteerId: string }> }>('on-call-now'), // Dec 24 speed
     retry: false,
   });
   const steadyId = pickup.steady_pickup_id ?? null;
@@ -1757,6 +1818,11 @@ export function DriverPickerModal({ pickup, volunteers, onClose, onChanged, clos
             </div>
           )}
           {!closedMode && (
+            <div data-assign-text-note className="mt-2 rounded-[10px] bg-sky/10 border border-sky/30 px-2.5 py-1.5 text-[12px] text-ink font-semibold">
+              💬 The driver you pick gets a text: “You were assigned to this pickup by the {isDispatcherLogin() ? `dispatcher${(() => { const u = getUser(); const n = `${u?.firstName ?? ''} ${u?.lastName ?? ''}`.trim(); return n ? ` (${n})` : ''; })()}` : 'office'},” with the pickup details.
+            </div>
+          )}
+          {!closedMode && (
           <div className="mt-2.5 flex items-center gap-2">
             <span className="text-[11.5px] font-bold text-muted">Drivers needed:</span>
             <div className="flex items-center gap-1.5 bg-cream/60 rounded-full border border-line px-1.5 py-0.5">
@@ -1795,7 +1861,7 @@ export function DriverPickerModal({ pickup, volunteers, onClose, onChanged, clos
                       </div>
                       <div className="text-[10.5px] text-muted">{s.role === 'backup' ? 'Backup' : 'Primary'} · {s.assignment_status}</div>
                     </div>
-                    {!closedMode && <button onClick={() => { void uiConfirm(`Remove ${s.first_name} ${s.last_name} from this pickup?\n\nThey get a text that they're off it, and if the pickup now needs a driver it is texted to drivers again as new.`).then((ok) => { if (ok) { removeMut.mutate(Number(s.volunteer_id)); } }); }}
+                    {!closedMode && <button onClick={() => { void uiConfirm(`Remove ${s.first_name} ${s.last_name} from this pickup?\n\nThey get a text that they're off it.`).then(async (ok) => { if (ok) { const more = await askStillNeedDriver(Number(pickup.slots_capacity ?? 1) || 1); removeMut.mutate({ vid: Number(s.volunteer_id), more }); } }); }}
                             className="text-clay grid h-7 w-7 place-items-center rounded-full hover:bg-clay-soft haptic">
                       <X size={13} />
                     </button>}
@@ -1939,9 +2005,13 @@ export function DriverPickerModal({ pickup, volunteers, onClose, onChanged, clos
 // Oct 2: SectionDivider removed — sidebar is the nine-item menu now (UI plan §1).
 
 const TAB_TITLE: Record<string, string> = {
+  pantry: 'Pantry Stock',
+  announcements: 'Announcements',
+  'recent-sends': 'Recent sends',
+  'chat-dispatchers': 'Dispatcher chat', // Dec 22: was a blank header; owner: 'Dispatcher chat'
   calendar: 'Calendar',
   live: 'Live Board', pickups: 'Pickups', volunteers: 'Drivers',
-  suppliers: 'Suppliers', reports: 'Reports',
+  suppliers: 'Stores', reports: 'Reports',
   'chat-stores': 'Chat with Stores', 'chat-volunteers': 'Chat with Drivers', 'driver-replies': 'Driver replies',
   'driver-messages': 'Driver messages', signups: 'New sign-ups', // Oct 11 client
   'who-gets-texts': 'Who gets texts', // Oct 11 client
@@ -1950,8 +2020,8 @@ const TAB_TITLE: Record<string, string> = {
   neighborhoods: 'Neighborhoods', coverage: 'Coverage map',
   'change-password': 'Change password',
   recruiting: 'Recruiting',
-  tasks: 'Tasks & follow-ups',
-  'bug-reports': 'Bug reports', // Oct 16 client
+  tasks: 'To-Do',
+  'bug-reports': 'Feedback', // Oct 16 client
   checkup: 'Check-up', // Oct 16 client
   numbers: 'Numbers', // Oct 21 client
   'holiday-sms': 'Holiday & SMS Controls',
@@ -1985,16 +2055,16 @@ const TAB_SUB: Record<string, string> & { live: string } = {
   neighborhoods: 'Wesley Hills, Pomona, Monsey Center, New Square, …',
   coverage: 'Open and assigned pickups, suppliers and driver coverage',
   'change-password': 'Update your own portal login',
-  recruiting: 'Calls, texts & follow-ups with volunteers and suppliers',
+  recruiting: 'Calls, texts & follow-ups with volunteers and stores',
   tasks: 'Tasks, recruiting and follow-ups — assignee, due date, priority, history',
   'holiday-sms': 'Pause all texts (automatic and manual) · Shabbos / Yom Tov blackout windows',
-  'my-shift': 'Your dispatching shifts — sign in when your shift starts',
+  'my-shift': 'Your dispatching: take open time now, end it any time, your shifts and settings', // Dec 22
   'sms-combo': 'Compose · groups · broadcast · WhatsApp',
   'dispatchers-combo': 'Today: calls and texts · then who gets calls and the shifts', // Nov 6 client: one page; bigger settings in Admin → Dispatch settings
   'dispatch-setup': 'Logins & attendance, the phone system and voicemail', // Nov 5 client: schedule, shifts, roster are on Dispatch → 📅 Schedule
   'dispatch-reports': 'Calls answered, missed and called back, per dispatcher, and the busiest times',
   settings: 'Admin · option lookups',
-  prospects: 'Potential stores · pipeline · convert to supplier',
+  prospects: 'Potential stores · pipeline · convert to store',
 };
 
 // Oct 30 client (Coverage map): text for map tooltips / cards (HTML strings → escape).
@@ -2035,10 +2105,13 @@ function CoordMap({ rows, showVolunteers, onOpen }: { rows: PiRow[]; suppliers?:
 
   // Real driver positions reported from the APK via POST /api/me/location.
   // Polled every 30s while the map is visible.
+  // Nov 11 client: drivers with their status today in plain words (home address, or phone spot if from the last 3 h)
+  const [findFor, setFindFor] = useState<number | null>(null);
   const driverPositions = useQuery({
-    queryKey: ['driver-locations'],
-    queryFn:  () => locationApi.driverLocations(),
-    refetchInterval: showVolunteers ? 30_000 : false,
+    queryKey: ['map-drivers'],
+    queryFn:  () => api<{ data: { rows: Array<{ volunteerId: number; name: string; initials: string; lat: number; lng: number; where: 'road' | 'home';
+      tone: 'busy' | 'away' | 'quiet' | 'free'; status: string; phone?: string | null }>; noSpot: number } }>('/api/dispatch/map-drivers'),
+    refetchInterval: showVolunteers ? 60_000 : false,
     enabled: showVolunteers,
   });
 
@@ -2158,31 +2231,47 @@ function CoordMap({ rows, showVolunteers, onOpen }: { rows: PiRow[]; suppliers?:
         : _uniquePinFor('pickup:' + (p.suppliers ?? String(p.id)));
       const when = whenText(String(p.scheduled_date ?? '').slice(0, 10), String(p.scheduled_time ?? '').slice(0, 5));
       const tip = `<b>${esc(pickupPlace(p as any) ?? 'One-time pickup')}</b><br>${esc(when)} · ${need > 0 ? `needs ${plural(need, 'driver')}` : 'has a driver'}`;
-      L.marker([lat, lng], { icon: L.divIcon({ html, className: '', iconSize: [30, 36], iconAnchor: [15, 36] }) })
-        .bindTooltip(tip, { direction: 'top', offset: [0, -30] })
-        .on('click', () => onOpen(p.id))
-        .addTo(lyr);
+      const mk = L.marker([lat, lng], { icon: L.divIcon({ html, className: '', iconSize: [30, 36], iconAnchor: [15, 36] }) })
+        .bindTooltip(tip, { direction: 'top', offset: [0, -30] });
+      if (need > 0) {
+        // Nov 11 client: "today I needed someone in a certain location" - tap a red pin: who is close and free
+        const box = document.createElement('div');
+        box.innerHTML = `${tip}<div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap">
+          <button type="button" data-k="find" style="background:#2F5D3A;color:#fff;font-weight:700;border:0;border-radius:8px;padding:6px 10px;cursor:pointer">🔎 Find a driver near here</button>
+          <button type="button" data-k="open" style="background:#fff;color:#2F5D3A;font-weight:700;border:1px solid #2F5D3A66;border-radius:8px;padding:6px 10px;cursor:pointer">Open pickup</button></div>`;
+        box.querySelector('[data-k="find"]')?.addEventListener('click', () => { mk.closePopup(); setFindFor(p.id); });
+        box.querySelector('[data-k="open"]')?.addEventListener('click', () => { mk.closePopup(); onOpen(p.id); });
+        mk.bindPopup(box, { maxWidth: 280, autoPanPaddingTopLeft: L.point(270, 20) }); // keep it clear of the legend box
+      } else mk.on('click', () => onOpen(p.id));
+      mk.addTo(lyr);
     });
 
     // Drivers — circular badge with initials. Color = driverHue(name) so the
-    // same person carries one color across the Places list, the feed pill,
-    // and this marker. Tooltip on hover shows "Reported X min ago".
+    // same person carries one color across the Places list, the feed pill, and this marker.
+    // Nov 11 client: the ring color + hover say their status today in plain words; tap opens the driver.
     if (showVolunteers) {
-      (driverPositions.data?.data ?? []).forEach((d) => {
-        const fullName = `${d.first_name} ${d.last_name}`;
+      const RING: Record<string, string> = { free: '#2E9E4F', busy: '#2F6FD6', quiet: '#7A5BC7', away: '#9AA3A0' };
+      (driverPositions.data?.data.rows ?? []).forEach((d) => {
+        const fullName = d.name;
         const color = driverHue(fullName);
-        const initials = ((d.first_name?.[0] ?? '') + (d.last_name?.[0] ?? '')).toUpperCase();
         const lat = Number(d.lat); const lng = Number(d.lng);
         if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
-        const ageMin = Math.max(0, Math.round((Date.now() - new Date(d.reported_at).getTime()) / 60000));
-        const stale = ageMin > 10;
-        const html = `<div style="position:relative;width:36px;height:36px">
-          <div style="position:absolute;inset:-6px;border-radius:50%;background:${color};opacity:${stale ? 0.10 : 0.20}"></div>
-          <div style="position:absolute;inset:0;border-radius:50%;background:${color};border:3px solid #fff;display:grid;place-items:center;color:#fff;font-weight:800;font-size:12px;box-shadow:0 3px 8px rgba(0,0,0,.30);${stale ? 'opacity:0.7;filter:grayscale(0.4);' : ''}">${initials}</div>
+        const faded = d.tone === 'away';
+        const html = `<div style="position:relative;width:32px;height:32px;${faded ? 'opacity:0.55;' : ''}">
+          <div style="position:absolute;inset:0;border-radius:50%;background:${color};border:3px solid ${RING[d.tone] ?? '#fff'};display:grid;place-items:center;color:#fff;font-weight:800;font-size:11px;box-shadow:0 3px 8px rgba(0,0,0,.30)">${esc(d.initials)}</div>
+          ${d.where === 'road' ? '<div style="position:absolute;right:-4px;bottom:-4px;font-size:12px">🚗</div>' : ''}
         </div>`;
-        L.marker([lat, lng], { icon: L.divIcon({ html, className: '', iconSize: [36, 36], iconAnchor: [18, 18] }) })
-          .bindTooltip(`${fullName} · ${ageMin === 0 ? 'just now' : `${ageMin} min ago`}`, { direction: 'top' })
-          .addTo(lyr);
+        const info = `<b>${esc(fullName)}</b><br>${esc(d.status)}<br><span style="color:#777">${d.where === 'road' ? '🚗 Where their phone is now' : '🏠 Shown at home'}</span>`;
+        const dm = L.marker([lat, lng], { icon: L.divIcon({ html, className: '', iconSize: [32, 32], iconAnchor: [16, 16] }) })
+          .bindTooltip(info, { direction: 'top' });
+        // Nov 11 client: "I don't like that it's opening a driver's profile when I click on them" - tap = small box with Call / Text
+        const card = document.createElement('div');
+        card.innerHTML = `${info}${d.phone ? `<div style="display:flex;gap:6px;margin-top:8px">
+          <button type="button" data-k="call" style="background:#2F5D3A;color:#fff;font-weight:700;border:0;border-radius:8px;padding:6px 10px;cursor:pointer">📞 Call</button>
+          <button type="button" data-k="text" style="background:#fff;color:#2F5D3A;font-weight:700;border:1px solid #2F5D3A66;border-radius:8px;padding:6px 10px;cursor:pointer">💬 Text</button></div>` : ''}`;
+        card.querySelector('[data-k="call"]')?.addEventListener('click', () => { dm.closePopup(); callNumber(d.phone); });
+        card.querySelector('[data-k="text"]')?.addEventListener('click', () => { dm.closePopup(); openOfficeText(d.phone, fullName); });
+        dm.bindPopup(card, { maxWidth: 280, autoPanPaddingTopLeft: L.point(270, 20) }).addTo(lyr);
       });
     }
   }, [L, rows, onOpen, showVolunteers, driverPositions.data, coverage.data, needsOnly]);
@@ -2202,6 +2291,7 @@ function CoordMap({ rows, showVolunteers, onOpen }: { rows: PiRow[]; suppliers?:
   return (
     <div className="w-full h-full relative" style={{ background: '#F4F8F0' }}>
       <div ref={ref} className="w-full h-full" />
+      {findFor != null && <DriverFinderModal pickupId={findFor} onClose={() => setFindFor(null)} />}
       {/* Oct 30 client: a clear legend + the "Needs drivers" filter */}
       <div className="absolute top-3 left-3 z-[400] bg-paper rounded-[12px] border border-line shadow-card px-3 py-2.5 text-[11.5px] max-w-[230px]" data-map-legend>
         <div className="font-extrabold uppercase tracking-[.05em] text-muted mb-1.5">What the map shows</div>
@@ -2223,7 +2313,13 @@ function CoordMap({ rows, showVolunteers, onOpen }: { rows: PiRow[]; suppliers?:
         </div>
         <div className="flex items-center gap-2 mb-2">
           <span className="inline-grid place-items-center w-[16px] h-[16px] text-paper font-extrabold text-[9px] rounded-full border-2 border-white shrink-0" style={{ background: '#D27A4C' }}>D</span>
-          <span className="text-ink font-semibold">Driver <span className="text-muted font-normal">(live GPS)</span></span>
+          <span className="text-ink font-semibold">Driver <span className="text-muted font-normal">(at home; 🚗 = phone spot now)</span></span>
+        </div>
+        {/* Nov 11 client: ring color = status today */}
+        <div className="flex flex-wrap gap-x-2 gap-y-0.5 mb-2 text-[11px] font-semibold text-ink" data-map-driver-rings>
+          {([['#2E9E4F', 'Free'], ['#2F6FD6', 'Busy'], ['#7A5BC7', 'Quiet'], ['#9AA3A0', 'Away']] as const).map(([c, t]) => (
+            <span key={t} className="inline-flex items-center gap-1"><span className="inline-block w-[11px] h-[11px] rounded-full bg-paper" style={{ border: `3px solid ${c}` }} />{t}</span>
+          ))}
         </div>
         <button type="button" onClick={() => setNeedsOnly((v) => !v)} aria-pressed={needsOnly}
                 className={cx('haptic w-full text-[12px] font-bold px-2.5 py-1.5 rounded-full border',
@@ -2247,7 +2343,12 @@ function liveNeedOf(p: PiRow): number {
   return Math.max(0, cap - ((p as any).signups ?? []).length);
 }
 function liveStartMs(p: PiRow): number {
-  return new Date(String(p.scheduled_date).slice(0, 10) + 'T' + (p.scheduled_time || '00:00:00')).getTime();
+  return nyWallMs(String(p.scheduled_date), p.scheduled_time);
+}
+/** Dec 24 client: Pickups cards get the Live Board color bar. Finished ones keep the full card (no grey one-line row). */
+function pickupsTone(p: PiRow): PickupColor | undefined {
+  const c = liveColorOf(p, Date.now());
+  return c === 'grey' || c === 'hidden' ? undefined : c;
 }
 function liveColorOf(p: PiRow, nowMs: number): PickupColor {
   const st = (p as any).store_texts;
@@ -2267,7 +2368,7 @@ function liveColorOf(p: PiRow, nowMs: number): PickupColor {
 /** "📤 Last pickup text 2:06 PM · next 3:00 PM" — the same data as Messaging → Upcoming SMS (no polling). */
 function LiveTextsLine() {
   const qc = useQueryClient();
-  const q = useQuery({ queryKey: ['upcoming-drop'], queryFn: () => upcomingSms.get(), staleTime: 5 * 60_000, refetchOnWindowFocus: false });
+  const q = useQuery<Awaited<ReturnType<typeof upcomingSms.get>>>({ queryKey: ['upcoming-drop'], queryFn: () => summaryPart('upcoming-drop'), staleTime: 5 * 60_000, refetchOnWindowFocus: false }); // Dec 24 speed: with the other office parts
   const d = q.data?.data;
   const nextAt = d?.scheduledFor ?? null;
   // Refresh once, just after the next text goes out.
@@ -2294,6 +2395,19 @@ function LiveBoardList({ rows, searching, onAssign, onOpen, onEdit, onAdd }: {
 }) {
   const nowMs = useMinuteNow();
   const today = nyToday();
+  // Speed: stable per-pickup handlers so the memoized cards only re-render when their pickup, color or the minute changes.
+  const hRef = useRef({ onAssign, onOpen, onEdit }); hRef.current = { onAssign, onOpen, onEdit };
+  const cbRef = useRef(new Map<number, { p: PiRow; assign: () => void; open: () => void; edit: () => void }>());
+  const cbFor = (p: PiRow) => {
+    const id = Number(p.id);
+    let c = cbRef.current.get(id);
+    if (!c) {
+      const o = { p, assign: () => hRef.current.onAssign?.(o.p), open: () => hRef.current.onOpen(Number(o.p.id)), edit: () => hRef.current.onEdit?.(o.p) };
+      cbRef.current.set(id, o); c = o;
+    }
+    c.p = p;
+    return c;
+  };
   const all = useMemo(() => rows
     .map((p) => ({ p, color: liveColorOf(p, nowMs), startMs: liveStartMs(p), earlier: String(p.scheduled_date).slice(0, 10) < today }))
     .filter((x) => x.color !== 'hidden')
@@ -2352,10 +2466,10 @@ function LiveBoardList({ rows, searching, onAssign, onOpen, onEdit, onAdd }: {
           {i > 0 && items[i - 1]!.earlier && !x.earlier && label('Today')}
           <div ref={i === anchorIdx ? anchorRef : undefined} className="scroll-mt-16 space-y-2.5">
             {i === nowIdx && nowLine}
-            <CoordRow p={x.p} tone={x.color}
-                      onAssign={onAssign ? () => onAssign(x.p) : () => {}}
-                      onOpen={() => onOpen(Number(x.p.id))}
-                      onEdit={onEdit ? () => onEdit(x.p) : undefined} />
+            {(() => { const c = cbFor(x.p); return (
+              <LiveCoordRow p={x.p} tone={x.color} layout="live" minute={nowMs}
+                            onAssign={c.assign} onOpen={c.open} onEdit={onEdit ? c.edit : undefined} />
+            ); })()}
           </div>
         </Fragment>
       ))}
@@ -2371,7 +2485,7 @@ function finishedOf(p: PiRow): FinishedRowData['fin'] {
   const office = officeStatusOf(p);
   const st = String(p.status || '').toLowerCase();
   const fin = finishedPill({
-    status: p.status, cancelled: st === 'cancelled' || !!(p as any).cancelled_at, cancelReason: (p as any).cancellation_reason ?? null,
+    status: p.status, cancelled: office !== 'review' && (st === 'cancelled' || !!(p as any).cancelled_at), cancelReason: (p as any).cancellation_reason ?? null,
     noKiosk: office === 'complete_nokiosk', openLabel: OFFICE_SPILL[office]?.label,
     doneAt: (p as any).delivered_at ?? (p as any).picked_up_at ?? (p as any).actual_end_at ?? null,
   });
@@ -2417,11 +2531,12 @@ function FinishedSummary({ rows, open, onToggle, onOpen }: {
             return (
               <div key={p.id} role="listitem" onClick={() => onOpen(Number(p.id))} data-finished={fin.kind}
                    title={`${name} · ${fin.tip}`}
-                   className="grid cursor-pointer grid-cols-[3.9rem_minmax(0,1fr)_6.6rem_minmax(0,4.6rem)] items-center gap-x-2.5 px-3 py-[3px] text-[11.5px] leading-5 text-muted hover:bg-cream/70 sm:grid-cols-[4.5rem_minmax(0,22rem)_8.5rem_minmax(0,11rem)] sm:gap-x-4 sm:text-[12px]">
+                   className="grid cursor-pointer grid-cols-[3.4rem_minmax(0,1fr)_5.6rem_minmax(0,5.2rem)] items-start sm:items-center gap-x-2 px-3 py-[3px] text-[11.5px] leading-5 text-muted hover:bg-cream/70 sm:grid-cols-[4.5rem_minmax(0,22rem)_8.5rem_minmax(0,11rem)] sm:gap-x-4 sm:text-[12px]">
                 <span className="text-right tabular-nums">{fmtTime(p.scheduled_time?.slice(0, 5) ?? '')}</span>
-                <span className="truncate text-ink/80"><Name>{name}</Name></span>
+                {/* Dec 24 audit: on a phone the name and driver wrap (2 lines) instead of "Yermia Hal…". */}
+                <span className="line-clamp-2 break-words text-ink/80 sm:line-clamp-none sm:truncate"><Name>{name}</Name></span>
                 <span className={cx('truncate font-semibold', fin.cls)}>{fin.word}</span>
-                <span className="truncate"><Name>{who.join(', ')}</Name></span>
+                <span className="line-clamp-2 break-words sm:line-clamp-none sm:truncate"><Name>{who.join(', ')}</Name></span>
               </div>
             );
           })}
@@ -2431,7 +2546,21 @@ function FinishedSummary({ rows, open, onToggle, onOpen }: {
   );
 }
 
-function CoordRow({ p, onAssign, onOpen, onEdit, onDuplicate, allowDriverCancel, tone }: { p: PiRow; onAssign: () => void; onOpen: () => void; onEdit?: () => void; onDuplicate?: () => void; allowDriverCancel?: boolean; tone?: PickupColor /* Oct 21 client: Live Board color */ }) {
+
+/** Nov 22 client: after "Remove driver", ask if we still need another driver.
+ *  Yes → the pickup goes out to drivers again as new (as before). No → nothing texted, and it needs one driver less. */
+async function askStillNeedDriver(cap: number): Promise<boolean> {
+  return uiConfirm(`Do we still need another driver?\n\nYes: the pickup goes out to drivers again as new.\nNo: nothing is texted${cap > 1 ? `, and it needs ${cap - 1} driver${cap - 1 === 1 ? '' : 's'} instead of ${cap}` : ' (if the pickup is not needed at all, use Cancel pickup)'}.`,
+    { okLabel: 'Yes, we need a driver', cancelLabel: 'No' });
+}
+async function removeDriverAsked(pickupId: number, vid: number, more: boolean, cap: number): Promise<any> {
+  const r = await api<any>(`/api/pickup-instances/${pickupId}/volunteers/${vid}${more ? '' : '?textNow=0'}`, { method: 'DELETE' });
+  if (!more && cap > 1) await api(`/api/pickup-instances/${pickupId}`, { method: 'PATCH', body: JSON.stringify({ slotsCapacity: cap - 1 }) }).catch(() => {});
+  return r;
+}
+
+function CoordRow({ p, onAssign, onOpen, onEdit, onDuplicate, allowDriverCancel, tone, layout }: { p: PiRow; onAssign: () => void; onOpen: () => void; onEdit?: () => void; onDuplicate?: () => void; allowDriverCancel?: boolean; tone?: PickupColor /* Oct 21 client: Live Board color */;
+  layout?: 'live' /* Dec 22 client: the Live Board card in 4 sections (When · Pickup · Driver · Buttons) */; minute?: number /* Live Board clock: re-render once a minute (memo) */ }) {
   const time = fmtTime(p.scheduled_time?.slice(0, 5) ?? '');
   // Oct 13 client: reposted → a "Reposted" tag with when + the real time; past its time it reads "Now".
   const _repost = repostOpen(p);
@@ -2441,6 +2570,7 @@ function CoordRow({ p, onAssign, onOpen, onEdit, onDuplicate, allowDriverCancel,
   const [moreActs, setMoreActs] = useState(false);
   const [showSendChoice, setShowSendChoice] = useState(false);
   const [showDriverCancel, setShowDriverCancel] = useState(false);
+  const [takeOff, setTakeOff] = useState(false); // Dec 24 client: one "Take driver off" (was Remove driver + Driver cancel)
   const [showMoreDrivers, setShowMoreDrivers] = useState(false);
   const qc = useQueryClient();
   // upsms (Aug 20): per-pickup "Send now" broadcast. Only shows on Needs-a-
@@ -2473,7 +2603,7 @@ function CoordRow({ p, onAssign, onOpen, onEdit, onDuplicate, allowDriverCancel,
   // it's "looking for a driver". Show wait time in a calm/warm chip.
   // Truly late (has an assigned driver but past window) keeps the red tone.
   const _statusLower = String(p.status || '').toLowerCase();
-  const _startMs = new Date(p.scheduled_date.slice(0, 10) + 'T' + (p.scheduled_time || '00:00:00')).getTime();
+  const _startMs = nyWallMs(p.scheduled_date, p.scheduled_time); // Dec 23 bug: New York time, not the phone's zone
   const _resolved = ['completed', 'delivered', 'cancelled'].includes(_statusLower);
   const _hasPrimary = ((p as any).signups ?? []).some((s: any) => !s.role || s.role === 'primary');
   const _mustByMs = (p as any).must_pickup_by ? new Date((p as any).must_pickup_by).getTime() : null;
@@ -2531,6 +2661,7 @@ function CoordRow({ p, onAssign, onOpen, onEdit, onDuplicate, allowDriverCancel,
       // Oct 22 client (neater): no unit numbers on the card (still in the tooltip).
       full: `${s.first_name ?? ''} ${s.last_name ?? ''}`.trim(),
       unit: s.unit_number != null ? `#${s.unit_number}` : '',
+      phone: ((s as any).phone ?? null) as string | null, // Dec 22 client: rows show the driver's number (the same one 📞 Call uses)
     }));
   const unitTip = (list: { full: string; unit: string }[]) => list.map((f) => [f.full, f.unit].filter(Boolean).join(' ')).join(', ');
   const filled = _allDrivers.slice(0, _cap);
@@ -2542,6 +2673,8 @@ function CoordRow({ p, onAssign, onOpen, onEdit, onDuplicate, allowDriverCancel,
   // Oct 11 client: a cancelled pickup (office "Dismiss", store cancel, …) showed
   // no tag and still offered "Assign driver" in History. Show "Cancelled".
   const _cancelled = _statusLower === 'cancelled' || !!(p as any).cancelled_at;
+  // Dec 24 bug: a closed day (needs review / missed / expired / cancelled) never offers more drivers, reminders or Cancel pickup.
+  const _closedCard = _cancelled || _statusLower === 'missed';
   // Left stripe = supplier color (same as map marker + Places list dot) so
   // every visual surface uses one identity per donor.
   const stripeColor = p.suppliers ? supplierHue(p.suppliers) : null;
@@ -2557,9 +2690,17 @@ function CoordRow({ p, onAssign, onOpen, onEdit, onDuplicate, allowDriverCancel,
   // its own line when different from the primary label, so the driver knows
   // WHERE to go at a glance.
   const foodLine = p.food_description || null;
-  const contactLine = !p.suppliers && p.contact_phone && p.contact_name !== primaryLabel
-    ? `${p.contact_name ? p.contact_name + ' · ' : ''}${displayPhone(p.contact_phone)}`
-    : null;
+  // Store / donor contact to call. Dec 20 client: show the STORE's contact on
+  // supplier pickups too (it used to show only on one-time pickups).
+  const _contactName = p.suppliers ? (p.supplier_contact_name ?? null) : (p.contact_name ?? null);
+  const _contactPhone = p.suppliers ? (p.supplier_contact_phone ?? null) : (p.contact_phone ?? null);
+  const contactLine = !!_contactPhone && _contactName !== primaryLabel;
+  const acceptedLine = (() => {
+    const t = (p.signups ?? []).map((x: any) => x.accepted_at).filter(Boolean).sort()[0];
+    if (!t) return null;
+    try { return new Date(t).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'America/New_York' }); }
+    catch { return null; }
+  })();
   // Oct 7 client: one time on the card, never a "2:00 PM–10:00 PM" range
   // (the end was just how long drivers keep getting offered it). Store posts
   // also show when they came in.
@@ -2594,7 +2735,24 @@ function CoordRow({ p, onAssign, onOpen, onEdit, onDuplicate, allowDriverCancel,
   // action in one fixed right-hand column in the same order on every card
   // (Assign driver · Edit · Send SMS · Dismiss, + Driver cancel / Duplicate on
   // Pickups views). On phones the actions drop below as a 2-column grid.
-  const btn = 'w-full text-[12px] font-bold border px-2.5 py-1.5 rounded-[9px] haptic text-center whitespace-nowrap';
+  const btn = layout === 'live'
+    ? 'sm:w-full text-[12px] font-bold border px-2.5 py-1.5 rounded-[9px] haptic text-center whitespace-nowrap' // Dec 22 client: phones wrap them in a row
+    : 'w-full text-[12px] font-bold border px-2.5 py-1.5 rounded-[9px] haptic text-center whitespace-nowrap';
+  const removeDrvMut = useMutation({ // Nov 13 client: Remove driver on the card
+    mutationFn: ({ vid, more }: { vid: number; more: boolean }) => removeDriverAsked(Number(p.id), vid, more, Number((p as any).slots_capacity ?? 1) || 1),
+    onSuccess: (r: any) => { qc.invalidateQueries({ queryKey: ['admin-pickups'] }); const n = r?.data?.driverRemoved?.notice; uiNotify(n || 'Driver removed.', Number(r?.data?.driverRemoved?.resend?.sent ?? 0) > 0 ? 'ok' : 'info'); },
+    onError: (e: any) => uiNotify(`Couldn't remove the driver: ${e?.body?.error ?? e?.message ?? 'try again'}`, 'err'),
+  });
+  // Dec 24 client: "Needs review" → Was picked up / Was missed (closeout-rules.ts REVIEW_CLOSE_BODY in the API).
+  const reviewMut = useMutation({
+    mutationFn: (k: 'picked_up' | 'missed') => api(`/api/closeout/${p.id}`, { method: 'POST',
+      body: JSON.stringify(k === 'picked_up' ? { result: 'done' } : { result: 'missed', reason: 'other', note: 'from Needs review' }) }),
+    onSuccess: (_r, k) => {
+      for (const key of ['admin-pickups', 'admin-pickups-range', 'admin-pickup-single', 'admin-pickup-detail', 'pickup-history', 'closeout']) qc.invalidateQueries({ queryKey: [key] });
+      uiNotify(k === 'picked_up' ? 'Marked as picked up.' : 'Marked as missed.', 'ok');
+    },
+    onError: (e: any) => uiNotify(`Couldn't save: ${e?.body?.error ?? e?.message ?? 'try again'}`, 'err'),
+  });
   // Item 4: the server's remaining-slot count (same rule as every SMS).
   const _srvRemaining = (p as any).slots_remaining;
   const needDrivers = _resolved ? 0
@@ -2605,7 +2763,7 @@ function CoordRow({ p, onAssign, onOpen, onEdit, onDuplicate, allowDriverCancel,
   // small muted pill ("✓ Done 2:40 PM" / "Cancelled"); no tint, no color bar. "Hide finished" still hides them.
   if (tone === 'grey') {
     const fin = finishedPill({
-      status: p.status, cancelled: _cancelled, cancelReason: (p as any).cancellation_reason ?? null,
+      status: p.status, cancelled: _cancelled && office !== 'review', cancelReason: (p as any).cancellation_reason ?? null,
       noKiosk: office === 'complete_nokiosk', openLabel: spill.label,
       doneAt: (p as any).delivered_at ?? (p as any).picked_up_at ?? (p as any).actual_end_at ?? null,
     });
@@ -2621,7 +2779,249 @@ function CoordRow({ p, onAssign, onOpen, onEdit, onDuplicate, allowDriverCancel,
       </div>
     );
   }
+  const typeTag = (runPlaceOf((p as any).pickup_type)
+                ? <RunTag pickupType={(p as any).pickup_type} />
+                : _dlv
+                ? <span className="font-extrabold tracking-wider bg-sage text-forest px-1.5 py-0.5 rounded-full">🚚 DELIVERY{p.steady_pickup_id != null ? ' · STEADY' : ''/* Oct 30 client: 🏠 steady delivery keeps the delivery color */}</span>
+                : p.steady_pickup_id != null
+                ? <span className="font-extrabold tracking-wider bg-sky-soft text-sky-deep px-1.5 py-0.5 rounded-full">STEADY</span>
+                : <span className="font-extrabold tracking-wider bg-amber-soft text-[#9a7415] px-1.5 py-0.5 rounded-full">ONE-TIME</span>);
+  const submittedTag = ((() => {
+                const sb = String((p as any).submitted_by ?? '').trim();
+                if (sb === 'Store app' || (p as any).posted_via_supplier) return null;
+                // Oct 14 client: always show it, so the office is never left guessing.
+                if (!sb) return <span className="font-bold bg-line/40 text-muted/80 px-1.5 py-0.5 rounded-full" title="Who filled out the form wasn't recorded">✍️ Not recorded</span>;
+                return <span className="font-bold bg-line/60 text-muted px-1.5 py-0.5 rounded-full" title="Form filled out by">✍️ {/^Text\b/.test(sb) ? 'By text' : submittedByLabel(sb)}</span>;
+              })());
+  // Dec 24 bug: the sweeper also stamps cancelled_at on "needs review" days; show "Needs review", not "Cancelled".
+  const statusTag = ((_cancelled && office !== 'review') ? (
+                // Oct 14 client: who cancelled it and when, small and grey under the pill (+ the reason).
+                <span className="inline-flex flex-col items-start leading-tight">
+                  <StatusPill k={statusKeyOf(p as any) === 'no_dropoff' ? 'no_dropoff' : 'cancelled'} className="text-[11px]"
+                              title={String((p as any).cancellation_reason ?? '').replace(/^dismissed:\s*/i, '') || undefined} />
+                  {cancelledLine(p, true) && (
+                    <span className="mt-0.5 max-w-[280px] truncate text-[11px] font-normal text-muted" title={cancelledLine(p, true)}>{cancelledLine(p, true)}</span>
+                  )}
+                </span>
+              ) : office !== 'need' && office !== 'assigned' && (
+                <StatusPill k={spill.key} className="text-[11px]" />
+              ));
+  const kioskTag = (office === 'complete' && (
+                (p as any).kiosk_verified
+                  ? <span className="font-bold px-2 py-0.5 rounded-full bg-sage text-forest">✓ Kiosk</span>
+                  : <span className="font-bold px-2 py-0.5 rounded-full bg-line/70 text-muted">No kiosk</span>
+              ));
+  const actionKids = (<>
+            {/* Dec 24 client: one tap closes a "Needs review" day (the auto sweeper closed it) — the same
+                POST /api/closeout/:id the Close out tab uses. Writers only (onEdit), like the other buttons. */}
+            {onEdit && office === 'review' && (<>
+              <button data-review-close="picked_up" disabled={reviewMut.isPending} onClick={() => reviewMut.mutate('picked_up')}
+                      className={cx(btn, 'border-sage-line bg-sage text-forest hover:bg-sage/60')}
+                      title="It was picked up: counts as done">{reviewMut.isPending && reviewMut.variables === 'picked_up' ? 'Saving…' : '✓ Was picked up'}</button>
+              <button data-review-close="missed" disabled={reviewMut.isPending} onClick={() => reviewMut.mutate('missed')}
+                      className={cx(btn, 'border-clay/40 text-clay hover:bg-clay/10')}
+                      title="Nobody picked it up: counts as a confirmed miss">{reviewMut.isPending && reviewMut.variables === 'missed' ? 'Saving…' : '✗ Was missed'}</button>
+            </>)}
+            {!_cancelled && (filled.length === 0 || (!isFullyCovered && !_resolved)) && (
+              <button onClick={onAssign} className={cx(btn, 'text-forest border-sage-line bg-sage')}>
+                {filled.length === 0 ? 'Assign driver' : '+ Add driver'}
+              </button>
+            )}
+            {/* Oct 23 client: has a driver but still "needs more" (e.g. set to 2 by mistake) → the drivers on it are enough. */}
+            {!_cancelled && showOnlyNeeds(p, _resolved) && (
+              <OnlyNeedsButton p={p} className={cx(btn, 'border-sage-line text-forest hover:bg-sage/60')} />
+            )}
+            {/* Oct 2 client: ask for more drivers even when the pickup is covered. */}
+            {allowDriverCancel && !_resolved && !_closedCard && (
+              <button onClick={() => setShowMoreDrivers(true)} className={cx(btn, 'border-sage-line text-forest hover:bg-sage/60', moreActs ? '' : 'hidden sm:block')}
+                      title="Add another driver or open more driver slots">Need more drivers</button>
+            )}
+            {/* Dec 24 client: ONE "Take driver off" (was Remove driver + Driver cancel). Why? → the same two server actions.
+                Sits before Edit so it is never right next to the red Cancel pickup. */}
+            {onEdit && !_cancelled && !_resolved && _allDrivers.length > 0 && (
+              <button data-card-remove-driver disabled={removeDrvMut.isPending} onClick={() => setTakeOff(true)}
+                      className={cx(btn, 'border-clay/40 text-clay hover:bg-clay/10')}
+                      title="Take a driver off this pickup">{removeDrvMut.isPending ? 'Removing…' : 'Take driver off'}</button>
+            )}
+            {onEdit && (
+              <button onClick={onEdit} className={cx(btn, 'border-line text-ink hover:bg-cream', moreActs ? '' : 'hidden sm:block')} title="Edit, reschedule, reassign">Edit</button>
+            )}
+            {/* Nov 3 client: text a whole pickup — driver / store / both, a ready message, sent by hand */}
+            {/* Nov 4 client: "Take out the button Text" on the Live Board card (it stays on the pickup page). */}
+            {/* Oct 9 client: expired with no driver — repost it right from the card. */}
+            {office === 'expired' && (
+              <RepostButton pickupId={Number(p.id)} className={cx(btn, 'border-forest/50 text-forest hover:bg-sage/60')} />
+            )}
+            {/* Oct 7 client: Send SMS on store posts too. */}
+            {needDrivers > 0 && !_closedCard && (
+              <button onClick={() => setShowSendChoice(true)} disabled={sendNowMut.isPending || !!sendingNow}
+                      className={cx(btn, 'border-sky/40 text-sky hover:bg-sky/10', (sendNowMut.isPending || !!sendingNow) && 'bg-sky/15 animate-pulse')}
+                      title={sendingNow ? 'Sending now — wait for it to go out' : 'Remind drivers: text, WhatsApp and app notification about this pickup, or every open pickup'}>
+                {sendNowMut.isPending || sendingNow ? 'Sending…' : '📣 Remind drivers'}{/* Nov 16 client: was "Text drivers" — text + WhatsApp + app push */}
+              </button>
+            )}
+            {!_resolved && !_closedCard && (
+              <button onClick={() => setShowDismiss(true)} className={cx(btn, 'border-clay/40 text-clay hover:bg-clay/10', moreActs ? '' : 'hidden sm:block')}
+                      title="Close this pickup with a reason">Cancel pickup</button>
+            )}
+            {onDuplicate && (
+              <button onClick={onDuplicate} className={cx(btn, 'border-line text-ink hover:bg-cream', moreActs ? '' : 'hidden sm:block')}
+                      title="Copy this pickup to a new date / time">Duplicate</button>
+            )}
+            {(onEdit || onDuplicate || !_resolved) && (
+              <button onClick={() => setMoreActs((v) => !v)} className={cx(btn, 'sm:hidden col-span-2 border-line text-muted')}>
+                {moreActs ? 'Fewer options' : 'More options…'}
+              </button>
+            )}
+  </>);
+  const modals = (<>
+      {showDismiss && createPortal(
+        <DismissPickupModal p={p} onClose={() => setShowDismiss(false)} />,
+        document.body,
+      )}
+      {showMoreDrivers && createPortal(
+        <NeedMoreDriversModal p={p}
+          onAddSpecific={() => { setShowMoreDrivers(false); onAssign(); }}
+          onOpened={(textNow) => { setShowMoreDrivers(false); if (textNow) setShowSendChoice(true); }}
+          onClose={() => setShowMoreDrivers(false)} />,
+        document.body,
+      )}
+      {showDriverCancel && createPortal(
+        <DriverCancelModal p={p} onClose={() => setShowDriverCancel(false)} />,
+        document.body,
+      )}
+      {takeOff && (
+        <TakeDriverOffModal name={_allDrivers.length === 1 ? personFull((p.signups ?? [])[0]?.first_name, (p.signups ?? [])[0]?.last_name) : ''}
+          onClose={() => setTakeOff(false)}
+          onOffice={() => { // the old "Remove driver"
+            setTakeOff(false);
+            if (_allDrivers.length > 1) { onAssign(); return; } // more than one: the driver list (X next to each), as before
+            const d: any = (p.signups ?? [])[0]; // the real row (has volunteer_id); _allDrivers is display-only
+            void askStillNeedDriver(Number((p as any).slots_capacity ?? 1) || 1).then((more) => removeDrvMut.mutate({ vid: Number(d.volunteer_id), more }));
+          }}
+          onCantMake={filled.length > 0 ? () => { setTakeOff(false); setShowDriverCancel(true); } : undefined /* the old "Driver cancel" */} />
+      )}
+      {showSendChoice && createPortal(
+        <SendSmsChoiceModal p={p}
+                            onSendThis={() => { setShowSendChoice(false); sendNowMut.mutate(false); }}
+                            onClose={() => setShowSendChoice(false)} />,
+        document.body,
+      )}
+  </>);
   const toneCss = tone && tone !== 'hidden' ? COLOR_CARD[tone] : null;
+
+  // Dec 22 client ("Overwhelmed. Not 2 views. Keep like old but divided to 4 sections, neat."): the Live Board keeps
+  // the old card (rounded, tint, color bar) with its content in 4 columns that line up card to card:
+  // When · Pickup · Driver · Buttons. Phones stack the 4 in that order, buttons in a wrapping row at the bottom.
+  if (layout === 'live') {
+    const ymd = String(p.scheduled_date).slice(0, 10);
+    const dayLbl = ymd === nyToday() ? 'Today' : dayText(ymd);
+    const instr = [(p as any).pickup_instructions, (p as any).special_instructions].filter(Boolean).filter((x: string, i: number, a: string[]) => a.indexOf(x) === i).join(' · ');
+    // A delivery: "To: <family>" + their address. Every pickup goes to the center, so the center isn't shown; a different start is.
+    const dlvFrom = _dlv && p.pickup_address && shortAddress(p.pickup_address) !== shortAddress(DROPOFF.address) ? shortAddress(p.pickup_address) : null;
+    const addr = !_dlv && showAddress ? displayAddress : null;
+    const sec = 'min-w-0 border-t border-ink/10 pt-2 sm:border-l sm:border-t-0 sm:pl-3 sm:pt-0';
+    return (
+      <div onClick={onOpen} data-color={toneCss ? tone : undefined} data-layout="live" className={cx(
+          'haptic cursor-pointer rounded-[14px] overflow-hidden hover:shadow-card transition',
+          toneCss ? cx('border', toneCss.card)
+            : cx('bg-paper', isTrulyLate ? 'border-2 border-clay' : needDrivers > 0 ? 'border border-amber/60' : 'border border-line'))}>
+        <div className="flex">
+          {toneCss && <div className={cx('w-1.5 shrink-0', toneCss.bar)} title={toneCss.label}><span className="sr-only">{toneCss.label}</span></div>}
+          <div className="grid min-w-0 flex-1 grid-cols-1 gap-2 p-3 sm:grid-cols-[6.75rem_minmax(0,1.45fr)_minmax(0,1.15fr)_8.5rem] sm:gap-x-3 sm:gap-y-0">
+            {/* 1 When */}
+            <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-[11px] sm:flex-col sm:items-start sm:gap-1" data-sec="when">
+              <span className="font-display text-[18px] font-bold leading-none text-forest tabular-nums">{_repostNow ? 'Now' : time}</span>
+              <span className="text-[10.5px] font-extrabold uppercase tracking-[.04em] text-muted">{dayLbl}</span>
+              {typeTag}
+              {(p as any).reply_code != null ? (
+                <span className="inline-flex items-center whitespace-nowrap rounded-full bg-sky-soft px-2 py-0.5 font-bold text-sky-deep">Text code {(p as any).reply_code}<Tip text="The number drivers see in their text. They reply with it to take the pickup." /></span>
+              ) : (p as any).ref_code != null && (
+                <span className="inline-flex items-center whitespace-nowrap rounded-full border border-line bg-paper px-2 py-0.5 font-bold text-ink/80">Code {(p as any).ref_code}<Tip text="This pickup's code (from its text). If someone calls about it, they may say this number." /></span>
+              )}
+              {_repost && p.requeued_at && (
+                <span className="inline-flex items-center rounded-full border border-sage-line bg-sage px-1.5 py-0.5 font-extrabold text-forest"
+                      title="Put back in the queue. Drivers see it as now, not its old time.">🔁 {repostedLabel(p.requeued_at, p.scheduled_date, p.scheduled_time)}</span>
+              )}
+              {p.is_test && <span className="rounded-full bg-amber/20 px-1.5 py-0.5 font-extrabold tracking-wider text-forest-deep">🧪 TEST</span>}
+            </div>
+            {/* 2 Pickup */}
+            <div className={cx(sec, 'space-y-0.5')} data-sec="pickup">
+              <div className="truncate font-display text-[15.5px] font-bold leading-tight text-ink"><Name>{_dlv ? `To: ${_dlv}` : primaryLabel}</Name></div>
+              {_dlv && <div className="truncate text-[12px] text-muted">📍 {shortAddress((p as any).delivery_to_address) || 'no address'}{dlvFrom ? `  ·  from ${dlvFrom}` : ''}</div>}
+              {addr && <div className="truncate text-[12px] text-muted" title={p.pickup_address || undefined}>📍 {addr}</div>}
+              {contactLine && <div className="truncate text-[12px] text-muted">☎ {_contactName && <><Name>{_contactName}</Name> · </>}{displayPhone(_contactPhone!)}</div>}
+              {((p as any).store_photo_url || foodLine) && (
+                <div className="flex min-w-0 items-center gap-2 text-[11.5px] text-ink">
+                  {(p as any).store_photo_url && <span onClick={(e) => e.stopPropagation()}><StorePhotoThumb url={(p as any).store_photo_url} size={28} /></span>}
+                  {foodLine && <span className="min-w-0 truncate">{foodLine}{p.estimated_quantity ? ` · ${p.estimated_quantity}` : ''}</span>}
+                </div>
+              )}
+              {instr && <div className="line-clamp-2 text-[11.5px] font-semibold text-forest-deep">⚠ {instr}</div>}
+              {!foodLine && !showAddress && !contactLine && p.notes && <div className="line-clamp-2 text-[11.5px] text-muted">{p.notes}</div>}
+              <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 pt-0.5 text-[11px] text-muted">
+                {(p as any).caterer && <span data-caterer className="text-ink">🍽 Caterer: <b>{(p as any).caterer}</b></span>}
+                {(p as any).posted_via_supplier && <span className="rounded-full bg-[#EFE4F6] px-1.5 py-0.5 font-extrabold tracking-wider text-[#6B3B8C]" title="The store sent this through its app">📱 STORE APP</span>}
+                {cameInLine && <span className="font-bold">store posted {cameInLine}</span>}
+                {submittedTag}
+                {p.steady_pickup_id != null && <SteadyOpenNote steadyId={p.steady_pickup_id} date={p.scheduled_date} />}
+              </div>
+              <StoreTextLines p={p} part="info" />
+            </div>
+            {/* 3 Driver */}
+            <div className={cx(sec, 'space-y-0.5 text-[12px]')} data-sec="driver">
+              {filled.map((d, k) => (
+                <div key={k} className="truncate font-bold" title={unitTip([d])}>
+                  <span className="inline-block h-2.5 w-2.5 rounded-full align-[-1px]" style={{ background: driverHue(d.full) }} />{' '}
+                  {d.unit && <span className="text-muted">{d.unit} – </span>}<span className="text-forest"><Name>{d.full}</Name></span>
+                  {d.phone && <span className="ml-1 text-[11.5px] font-semibold tabular-nums text-muted">{displayPhone(d.phone)}</span>}
+                </div>
+              ))}
+              {backups.length > 0 && (
+                <div className="truncate text-[11.5px] font-semibold text-muted" title={unitTip(backups)}>Backup: <Name>{backups.map((b) => [b.unit, b.full].filter(Boolean).join(' – ') + (b.phone ? ` ${displayPhone(b.phone)}` : '')).join(', ')}</Name></div>
+              )}
+              {needDrivers > 0 && (
+                <div className={cx('font-bold', STATUS.needs_driver.text)}>
+                  Needs {needDrivers}{filled.length > 0 ? ' more' : ''} {needDrivers === 1 ? 'driver' : 'drivers'}
+                  {isLookingForDriver && !isTrulyLate ? ` · waiting ${_waitLabel}` : ''}
+                </div>
+              )}
+              {acceptedLine && !_resolved && filled.length > 0 && <div className="text-[11.5px] font-semibold text-forest">✓ Accepted {acceptedLine}</div>}
+              <div className="flex flex-wrap items-center gap-1 text-[11px] empty:hidden">
+                {storeWaitMin > 0 && (
+                  <span className="inline-flex items-center rounded-full bg-clay px-2 py-0.5 font-extrabold text-paper">
+                    No driver yet · {storeWaitMin < 60 ? `${storeWaitMin} min` : `${Math.floor(storeWaitMin / 60)}h ${storeWaitMin % 60}m`}
+                  </span>
+                )}
+                <NoDriverLateBadge date={p.scheduled_date} time={p.scheduled_time} need={needDrivers} has={filled.length} open={!_resolved && !_cancelled && _statusLower !== 'missed'} />
+                {isTrulyLate && <span className="rounded-full bg-clay px-2 py-0.5 font-bold uppercase tracking-wide text-paper">Late · {_waitLabel}</span>}
+                {statusTag}
+                {kioskTag}
+              </div>
+              {((needDrivers > 0 && !_cancelled) || (p as any).reply_code != null) && (
+                <PickupTextLines pickupId={Number(p.id)}
+                                 sig={`${(p as any).auto_broadcast_sent_at ?? ''}|${needDrivers}|${p.status ?? ''}|${(p as any).reply_code ?? ''}|${_cancelled ? 1 : 0}`} />
+              )}
+              <StoreTextLines p={p} part="driver" />
+              {!_cancelled && !_resolved && (p.signups ?? []).length > 0 && (
+                <DriverCallButtons pickupId={Number(p.id)} pickupRef={p.ref_number ?? null} pickup={p as any} drivers={(p.signups ?? []) as any[]} />
+              )}
+            </div>
+            {/* 4 Buttons — stacked like the old card; a wrapping row on phones */}
+            <div onClick={(e) => e.stopPropagation()} data-sec="actions"
+                 className="flex min-w-0 flex-wrap content-start gap-1.5 border-t border-ink/10 pt-2 sm:flex-col sm:flex-nowrap sm:border-l sm:border-t-0 sm:pl-3 sm:pt-0">
+              {actionKids}
+              <StoreTextLines p={p} part="buttons" btnCls={btn} />
+              {!_cancelled && !!(p as any).suppliers && (
+                <PickupTextLink pickupId={Number(p.id)} to="store" label="💬 Text store" className={cx(btn, 'border-line text-forest hover:bg-cream')} />
+              )}
+            </div>
+          </div>
+        </div>
+        {modals}
+      </div>
+    );
+  }
   return (
     <div onClick={onOpen} data-color={toneCss ? tone : undefined} className={cx(
         'haptic cursor-pointer rounded-[14px] overflow-hidden hover:shadow-card transition',
@@ -2650,55 +3050,30 @@ function CoordRow({ p, onAssign, onOpen, onEdit, onDuplicate, allowDriverCancel,
                 </span>
               )}
               {/* Oct 21 client: still no driver 1 hour after its time (escalation step 3). */}
-              <NoDriverLateBadge date={p.scheduled_date} time={p.scheduled_time} need={needDrivers} open={!_resolved && !_cancelled && _statusLower !== 'missed'} />
-              {(p as any).reply_code != null && (
+              <NoDriverLateBadge date={p.scheduled_date} time={p.scheduled_time} need={needDrivers} has={filled.length} open={!_resolved && !_cancelled && _statusLower !== 'missed'} />
+              {(p as any).reply_code != null ? (
                 <><span className="inline-flex items-center font-bold text-sky-deep bg-sky-soft rounded-full px-2 py-0.5">Text code {(p as any).reply_code}<Tip text="The number drivers see in their text. They reply with it to take the pickup." /></span></>
+              ) : (p as any).ref_code != null && (
+                <span className="inline-flex items-center font-bold text-ink/80 bg-paper border border-line rounded-full px-2 py-0.5">Code {(p as any).ref_code}<Tip text="This pickup's code (from its text). If someone calls about it, they may say this number." /></span>
               )}
-              {runPlaceOf((p as any).pickup_type)
-                ? <RunTag pickupType={(p as any).pickup_type} />
-                : _dlv
-                ? <span className="font-extrabold tracking-wider bg-sage text-forest px-1.5 py-0.5 rounded-full">🚚 DELIVERY{p.steady_pickup_id != null ? ' · STEADY' : ''/* Oct 30 client: 🏠 steady delivery keeps the delivery color */}</span>
-                : p.steady_pickup_id != null
-                ? <span className="font-extrabold tracking-wider bg-sky-soft text-sky-deep px-1.5 py-0.5 rounded-full">STEADY</span>
-                : <span className="font-extrabold tracking-wider bg-amber-soft text-[#9a7415] px-1.5 py-0.5 rounded-full">ONE-TIME</span>}
+              {typeTag}
               {/* Nov 6 Yakov: set on the steady — the usual driver is off these days, open for others. */}
               {p.steady_pickup_id != null && <SteadyOpenNote steadyId={p.steady_pickup_id} date={p.scheduled_date} />}
               {/* Oct 13 client: food a store sent through its app — clear at a glance. */}
               {(p as any).posted_via_supplier && <span className="font-extrabold tracking-wider bg-[#EFE4F6] text-[#6B3B8C] px-1.5 py-0.5 rounded-full" title="The store sent this through its app">📱 STORE APP</span>}
               {/* Oct 14 client: who filled out the form (Store app already has its own badge). */}
-              {(() => {
-                const sb = String((p as any).submitted_by ?? '').trim();
-                if (sb === 'Store app' || (p as any).posted_via_supplier) return null;
-                // Oct 14 client: always show it, so the office is never left guessing.
-                if (!sb) return <span className="font-bold bg-line/40 text-muted/80 px-1.5 py-0.5 rounded-full" title="Who filled out the form wasn't recorded">✍️ Not recorded</span>;
-                return <span className="font-bold bg-line/60 text-muted px-1.5 py-0.5 rounded-full" title="Form filled out by">✍️ {/^Text\b/.test(sb) ? 'By text' : submittedByLabel(sb)}</span>;
-              })()}
+              {submittedTag}
               {p.is_test && <span className="font-extrabold tracking-wider bg-amber/20 text-forest-deep px-1.5 py-0.5 rounded-full">🧪 TEST</span>}
-              {_cancelled ? (
-                // Oct 14 client: who cancelled it and when, small and grey under the pill (+ the reason).
-                <span className="inline-flex flex-col items-start leading-tight">
-                  <StatusPill k={statusKeyOf(p as any) === 'no_dropoff' ? 'no_dropoff' : 'cancelled'} className="text-[11px]"
-                              title={String((p as any).cancellation_reason ?? '').replace(/^dismissed:\s*/i, '') || undefined} />
-                  {cancelledLine(p, true) && (
-                    <span className="mt-0.5 max-w-[280px] truncate text-[11px] font-normal text-muted" title={cancelledLine(p, true)}>{cancelledLine(p, true)}</span>
-                  )}
-                </span>
-              ) : office !== 'need' && office !== 'assigned' && (
-                <StatusPill k={spill.key} className="text-[11px]" />
-              )}
+              {statusTag}
               {/* Oct 5: kiosk verification shown separately from the outcome. */}
-              {office === 'complete' && (
-                (p as any).kiosk_verified
-                  ? <span className="font-bold px-2 py-0.5 rounded-full bg-sage text-forest">✓ Kiosk</span>
-                  : <span className="font-bold px-2 py-0.5 rounded-full bg-line/70 text-muted">No kiosk</span>
-              )}
+              {kioskTag}
               {isTrulyLate && (
                 <span className="font-bold uppercase tracking-wide bg-clay text-paper px-2 py-0.5 rounded-full">Late · {_waitLabel}</span>
               )}
             </div>
             <div className="font-display font-bold text-[16px] text-ink leading-tight truncate"><Name>{primaryLabel}</Name></div>
             {showAddress && <div className="text-[12px] text-muted truncate" title={p.pickup_address || undefined}>📍 {displayAddress}</div>}
-            {contactLine && <div className="text-[12px] text-muted truncate">☎ {p.contact_name && <><Name>{p.contact_name}</Name> · </>}{displayPhone(p.contact_phone)}</div>}
+            {contactLine && <div className="text-[12px] text-muted truncate">☎ {_contactName && <><Name>{_contactName}</Name> · </>}{displayPhone(_contactPhone!)}</div>}
             {(p as any).caterer && <div data-caterer className="text-[12px] text-ink truncate">🍽 Caterer: <b>{(p as any).caterer}</b></div>/* Nov 6 client */}
             {/* Oct 14 client: 📷 thumbnail of the store's photo next to the food line (tap = large). */}
             {(p as any).store_photo_url ? (
@@ -2727,12 +3102,15 @@ function CoordRow({ p, onAssign, onOpen, onEdit, onDuplicate, allowDriverCancel,
               )}
               {needDrivers > 0 && (
                 <span className={cx(STATUS.needs_driver.text, filled.length > 0 && 'ml-2')}>
-                  Needs {needDrivers} {needDrivers === 1 ? 'driver' : 'drivers'}
+                  Needs {needDrivers}{filled.length > 0 ? ' more' : ''} {needDrivers === 1 ? 'driver' : 'drivers'}{/* Nov 25 client */}
                   {isLookingForDriver && !isTrulyLate ? ` · waiting ${_waitLabel}` : ''}
                 </span>
               )}
             </div>
             {/* Oct 16 client (idea 8): 📞 call a driver in one tap — logged; "Called 2:14 PM — No answer" under it. */}
+            {acceptedLine && !_resolved && filled.length > 0 && (
+              <div className="text-[11.5px] font-semibold text-forest">✓ Accepted {acceptedLine}</div>
+            )}
             {!_cancelled && !_resolved && (p.signups ?? []).length > 0 && (
               <DriverCallButtons pickupId={Number(p.id)} pickupRef={p.ref_number ?? null} pickup={p as any} drivers={(p.signups ?? []) as any[]} />
             )}
@@ -2755,81 +3133,17 @@ function CoordRow({ p, onAssign, onOpen, onEdit, onDuplicate, allowDriverCancel,
           {/* RIGHT — actions, fixed order */}
           <div onClick={(e) => e.stopPropagation()}
                className="mt-3 sm:mt-0 grid grid-cols-2 sm:grid-cols-1 gap-1.5 content-start">
-            {!_cancelled && (filled.length === 0 || (!isFullyCovered && !_resolved)) && (
-              <button onClick={onAssign} className={cx(btn, 'text-forest border-sage-line bg-sage')}>
-                {filled.length === 0 ? 'Assign driver' : '+ Add driver'}
-              </button>
-            )}
-            {/* Oct 23 client: has a driver but still "needs more" (e.g. set to 2 by mistake) → the drivers on it are enough. */}
-            {!_cancelled && showOnlyNeeds(p, _resolved) && (
-              <OnlyNeedsButton p={p} className={cx(btn, 'border-sage-line text-forest hover:bg-sage/60')} />
-            )}
-            {/* Oct 2 client: ask for more drivers even when the pickup is covered. */}
-            {allowDriverCancel && !_resolved && (
-              <button onClick={() => setShowMoreDrivers(true)} className={cx(btn, 'border-sage-line text-forest hover:bg-sage/60', moreActs ? '' : 'hidden sm:block')}
-                      title="Add another driver or open more driver slots">Need more drivers</button>
-            )}
-            {onEdit && (
-              <button onClick={onEdit} className={cx(btn, 'border-line text-ink hover:bg-cream', moreActs ? '' : 'hidden sm:block')} title="Edit, reschedule, reassign">Edit</button>
-            )}
-            {/* Nov 3 client: text a whole pickup — driver / store / both, a ready message, sent by hand */}
-            {/* Nov 4 client: "Take out the button Text" on the Live Board card (it stays on the pickup page). */}
-            {/* Oct 9 client: expired with no driver — repost it right from the card. */}
-            {office === 'expired' && (
-              <RepostButton pickupId={Number(p.id)} className={cx(btn, 'border-forest/50 text-forest hover:bg-sage/60')} />
-            )}
-            {/* Oct 7 client: Send SMS on store posts too. */}
-            {needDrivers > 0 && (
-              <button onClick={() => setShowSendChoice(true)} disabled={sendNowMut.isPending || !!sendingNow}
-                      className={cx(btn, 'border-sky/40 text-sky hover:bg-sky/10', (sendNowMut.isPending || !!sendingNow) && 'bg-sky/15 animate-pulse')}
-                      title={sendingNow ? 'Sending now — wait for the text to go out' : 'Text the drivers in the pickup group about this pickup, or about every open pickup'}>
-                {sendNowMut.isPending || sendingNow ? 'Sending…' : '📣 Text drivers'}{/* Nov 4 client: was "Send SMS" — texts the pickup group */}
-              </button>
-            )}
-            {!_resolved && (
-              <button onClick={() => setShowDismiss(true)} className={cx(btn, 'border-clay/40 text-clay hover:bg-clay/10', moreActs ? '' : 'hidden sm:block')}
-                      title="Close this pickup with a reason">Dismiss</button>
-            )}
-            {allowDriverCancel && filled.length > 0 && !_resolved && (
-              <button onClick={() => setShowDriverCancel(true)} className={cx(btn, 'border-clay/40 text-clay hover:bg-clay/10', moreActs ? '' : 'hidden sm:block')}
-                      title="A driver can't make it — record why and reopen their slot">Driver cancel</button>
-            )}
-            {onDuplicate && (
-              <button onClick={onDuplicate} className={cx(btn, 'border-line text-ink hover:bg-cream', moreActs ? '' : 'hidden sm:block')}
-                      title="Copy this pickup to a new date / time">Duplicate</button>
-            )}
-            {(onEdit || onDuplicate || !_resolved) && (
-              <button onClick={() => setMoreActs((v) => !v)} className={cx(btn, 'sm:hidden col-span-2 border-line text-muted')}>
-                {moreActs ? 'Fewer options' : 'More options…'}
-              </button>
-            )}
+            {actionKids}
           </div>
         </div>
       </div>
-      {showDismiss && createPortal(
-        <DismissPickupModal p={p} onClose={() => setShowDismiss(false)} />,
-        document.body,
-      )}
-      {showMoreDrivers && createPortal(
-        <NeedMoreDriversModal p={p}
-          onAddSpecific={() => { setShowMoreDrivers(false); onAssign(); }}
-          onOpened={(textNow) => { setShowMoreDrivers(false); if (textNow) setShowSendChoice(true); }}
-          onClose={() => setShowMoreDrivers(false)} />,
-        document.body,
-      )}
-      {showDriverCancel && createPortal(
-        <DriverCancelModal p={p} onClose={() => setShowDriverCancel(false)} />,
-        document.body,
-      )}
-      {showSendChoice && createPortal(
-        <SendSmsChoiceModal p={p}
-                            onSendThis={() => { setShowSendChoice(false); sendNowMut.mutate(false); }}
-                            onClose={() => setShowSendChoice(false)} />,
-        document.body,
-      )}
+      {modals}
     </div>
   );
 }
+
+/** Dec 22 client (speed): the Live Board's cards, memoized. */
+const LiveCoordRow = memo(CoordRow);
 
 // Oct 2 client fix (UI plan §2): Send SMS asks what to send. "All open" is a
 // mass text, so it shows a dry-run count first and needs a second OK.
@@ -2843,7 +3157,7 @@ function SendSmsChoiceModal({ p, onSendThis, onClose }: { p: any; onSendThis: ()
   const pickupTime = p.scheduled_time ? fmtTime(String(p.scheduled_time).slice(0, 5)) : '';
   // Oct 20 client ("Checking…" took too long): a light count (no full dry run), fetched once when
   // the box opens and reused by the button if under 60 s old. 10 s timeout → plain error + Retry.
-  const allowAll = !isDispatcherLogin(); // Oct 22 client: "Send all open pickups" is a group text — office only
+  const allowAll = true; // Nov 23 client (Yakov Taub: "Disacthers dont have this option, only office"): dispatchers too (was office only, Oct 22)
   const openCount = useQuery({ queryKey: ['send-all-count'], queryFn: async () => (await upcomingSms.sendNowCount()).data, staleTime: 60_000, gcTime: 60_000, retry: false, enabled: allowAll });
   const nOpen = openCount.data?.pickups;
   const countErr = openCount.isError ? ((openCount.error as any)?.message || "Couldn't check the open pickups.") : null;
@@ -2871,8 +3185,8 @@ function SendSmsChoiceModal({ p, onSendThis, onClose }: { p: any; onSendThis: ()
   return (
     <div className="fixed inset-0 z-[2100] bg-ink/50 flex items-start justify-center pt-16 px-4">
       <div onClick={(e) => e.stopPropagation()} className="relative z-[2101] bg-paper rounded-[18px] shadow-lift border border-line w-full max-w-sm p-5 space-y-3">
-        <div className="font-display font-semibold text-[16px]">Send SMS</div>
-        <div className="text-[12.5px] text-muted">What should drivers be texted about?</div>
+        <div className="font-display font-semibold text-[16px]">📣 Remind drivers</div>
+        <div className="text-[12.5px] text-muted">By text, WhatsApp and app notification. Which pickups?</div>
         <button disabled={!!busy} onClick={onSendThis}
                 className="haptic w-full text-left rounded-[12px] border border-sky/40 px-4 py-3 hover:bg-sky/10">
           <div className="text-[13px] font-extrabold text-sky-deep">Send only this pickup</div>
@@ -2988,13 +3302,41 @@ function NeedMoreDriversModal({ p, onAddSpecific, onOpened, onClose }: {
   );
 }
 
-function DriverCancelModal({ p, onClose }: { p: PiRow; onClose: () => void }) {
+/** Dec 24 client: "Take driver off" → Why? Office is taking them off (= old Remove driver) · Driver can't make it (= old Driver cancel). */
+export function TakeDriverOffModal({ name, closed, onOffice, onCantMake, onClose }: {
+  name?: string; closed?: boolean; onOffice: () => void; onCantMake?: () => void; onClose: () => void;
+}) {
+  const opt = 'haptic w-full text-left rounded-[12px] border border-line px-4 py-3 hover:bg-cream/60';
+  return createPortal(
+    <div onClick={onClose} className="fixed inset-0 z-[2100] bg-ink/50 flex items-start justify-center pt-16 px-4">
+      <div role="dialog" aria-modal="true" data-take-driver-off onClick={(e) => e.stopPropagation()}
+           className="relative z-[2101] bg-paper rounded-[18px] shadow-lift border border-line w-full max-w-sm p-5 space-y-3">
+        <div className="font-display font-semibold text-[17px]">Take {name ? <Name>{name}</Name> : 'a driver'} off this pickup</div>
+        <div className="text-[14px] font-bold text-ink">Why?</div>
+        <button onClick={onOffice} className={opt}>
+          <div className="text-[14px] font-extrabold text-forest">Office is taking them off</div>
+          <div className="text-[12px] text-muted">{closed ? "This pickup is done or past, so no texts go out; they just won't be counted on it." : "They get a text that they're off it."}</div>
+        </button>
+        {onCantMake && (
+          <button onClick={onCantMake} className={opt}>
+            <div className="text-[14px] font-extrabold text-forest">Driver can't make it</div>
+            <div className="text-[12px] text-muted">Pick a reason. It's kept in the pickup's history and their spot opens again.</div>
+          </button>
+        )}
+        <button onClick={onClose} className="haptic w-full rounded-[12px] border border-line px-4 py-2.5 text-[13px] font-bold text-muted hover:bg-cream">Go back</button>
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
+export function DriverCancelModal({ p, onClose, presetVid }: { p: PiRow; onClose: () => void; presetVid?: number }) {
   const qc = useQueryClient();
   const drivers = (p.signups ?? []).map((s: any) => ({
     id: Number(s.volunteer_id),
     name: personFull(s.first_name, s.last_name), // Oct 23 client: no unit numbers outside the Drivers list
   })).filter((d) => Number.isFinite(d.id));
-  const [vid, setVid] = useState<number | ''>(drivers.length === 1 ? drivers[0]!.id : '');
+  const [vid, setVid] = useState<number | ''>(presetVid ?? (drivers.length === 1 ? drivers[0]!.id : ''));
   const [reason, setReason] = useState(DRIVER_CANCEL_REASONS[0]!);
   const [note, setNote] = useState('');
   const [err, setErr] = useState<string | null>(null);
@@ -3011,6 +3353,7 @@ function DriverCancelModal({ p, onClose }: { p: PiRow; onClose: () => void }) {
       const n = r?.data?.driverRemoved?.notice; if (n) uiNotify(n, Number(r?.data?.driverRemoved?.resend?.sent ?? 0) > 0 ? 'ok' : 'info');
       qc.invalidateQueries({ queryKey: ['admin-pickups'] });
       qc.invalidateQueries({ queryKey: ['admin-pickups-range'] });
+      qc.invalidateQueries({ queryKey: ['admin-pickup-detail'] }); qc.invalidateQueries({ queryKey: ['admin-pickup-single'] }); // Dec 24: also from the pickup page
       onClose();
     },
     onError: (e: any) => setErr(e?.message || 'Driver cancel failed'),
@@ -3073,14 +3416,14 @@ function DismissPickupModal({ p, onClose }: { p: any; onClose: () => void }) {
       method: 'POST',
       body: JSON.stringify({ reason, note: note.trim() || null }),
     }),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['admin-pickups'] }); onClose(); },
-    onError: (e: any) => setErr(e?.message || 'Dismiss failed'),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['admin-pickups'] }); onClose(); uiNotify('Done.', 'ok'); /* Dec 24 audit */ },
+    onError: (e: any) => setErr(e?.message || "Couldn't cancel the pickup. Please try again."),
   });
   return (
     <div className="fixed inset-0 z-[2100] bg-ink/50 flex items-start justify-center pt-16 px-4">
       <div onClick={(e) => e.stopPropagation()} className="relative z-[2101] bg-paper rounded-[18px] shadow-lift border border-line w-full max-w-md">
         <div className="sticky top-0 bg-paper border-b border-line px-5 py-3 flex items-center justify-between">
-          <div className="font-display font-semibold text-[16px]">Dismiss pickup</div>
+          <div className="font-display font-semibold text-[16px]">Cancel pickup</div>
           <button onClick={onClose} className="haptic grid h-8 w-8 place-items-center rounded-full hover:bg-cream text-muted">✕</button>
         </div>
         <div className="p-5 space-y-4">
@@ -3111,10 +3454,10 @@ function DismissPickupModal({ p, onClose }: { p: any; onClose: () => void }) {
           </div>
           {err && <div className="text-[12px] text-clay font-bold">{err}</div>}
           <div className="flex items-center justify-between pt-1">
-            <button onClick={onClose} className="haptic text-[12.5px] font-bold text-muted px-3 py-2">Cancel</button>
+            <button onClick={onClose} className="haptic text-[12.5px] font-bold text-muted px-3 py-2">Go back</button>
             <button onClick={() => mut.mutate()} disabled={!canSubmit || mut.isPending}
                     className="haptic text-[12.5px] font-bold bg-clay text-paper px-3 py-2 rounded-[10px] disabled:opacity-40">
-              {mut.isPending ? 'Dismissing…' : 'Dismiss pickup'}
+              {mut.isPending ? 'Cancelling…' : 'Cancel pickup'}
             </button>
           </div>
           </>}
@@ -3256,10 +3599,9 @@ function PeopleSidebar({ people, loading, kind, suppliers, suppliersLoading }: {
 // Consolidated brief #1 (Aug 18): SMS Threads unread count for the sidebar
 // SMS Composer tab. Polls every 30s.
 function SmsUnreadBadge() {
-  const q = useQuery({
+  const q = useQuery<{ data: { total: number } }>({
     queryKey: ['sms-unread-count'],
-    queryFn: () => smsThreads.unreadCount(),
-    refetchInterval: 30_000,
+    queryFn: () => summaryPart('sms-unread'), // Dec 24 speed: one office request; refreshed by the office timer (30 s)
     refetchOnWindowFocus: true,
   });
   const total = q.data?.data?.total ?? 0;
@@ -3270,8 +3612,9 @@ function SmsUnreadBadge() {
 // Oct 9 client: ONE unread count for the Driver messages sidebar item —
 // unread texts + unread app chat messages.
 function DriverMessagesBadge() {
-  const sms = useQuery({ queryKey: ['sms-unread-count'], queryFn: () => smsThreads.unreadCount(), refetchInterval: 30_000, refetchOnWindowFocus: true });
-  const chat = useQuery<{ data: { total: number; byPeer: Array<{ peerUserId: number; unread: number }> } }>({ queryKey: ['dm-unread'], queryFn: () => dm.unread(), refetchInterval: 60_000 }); // Nov 3 client: speed (was 20 s)
+  // Dec 24 speed: one office request (office-summary.ts); the office timer refreshes them (30 s / 60 s, as before).
+  const sms = useQuery<{ data: { total: number } }>({ queryKey: ['sms-unread-count'], queryFn: () => summaryPart('sms-unread'), refetchOnWindowFocus: true });
+  const chat = useQuery<{ data: { total: number; byPeer: Array<{ peerUserId: number; unread: number }> } }>({ queryKey: ['dm-unread'], queryFn: () => summaryPart('dm-unread') }); // Nov 3 client: speed (was 20 s)
   const total = Number(sms.data?.data?.total ?? 0) + Number(chat.data?.data?.total ?? 0);
   if (!total) return null;
   return <span className="ml-auto inline-grid place-items-center min-w-[20px] h-[20px] px-1.5 rounded-full bg-red-500 text-paper text-[11px] font-extrabold">{total > 99 ? '99+' : total}</span>;
@@ -3313,8 +3656,7 @@ function DriverMessagesPanel({ sub, onSub, onOpenPerson }: { sub: DmSub; onSub: 
 function UnreadBadge({ kind, peerUserId }: { kind?: 'stores' | 'volunteers'; peerUserId?: number }) {
   const unread = useQuery<{ data: { total: number; byPeer: Array<{ peerUserId: number; unread: number }> } }>({
     queryKey: ['dm-unread'],
-    queryFn:  () => dm.unread(),
-    refetchInterval: 60_000, // Nov 3 client: speed (was 20 s)
+    queryFn:  () => summaryPart('dm-unread'), // Dec 24 speed: one office request; the office timer refreshes it (60 s)
   });
   // Peer-specific badge (one row in the chat list).
   if (peerUserId != null) {
@@ -3334,10 +3676,25 @@ function UnreadBadge({ kind, peerUserId }: { kind?: 'stores' | 'volunteers'; pee
 
 function ChatList({ kind }: { kind: 'stores' | 'volunteers' }) {
   const [selected, setSelected] = useState<{ userId: number; name: string; color: string } | null>(null);
+  const [wantChat, setWantChat] = useState<number | null>(() => takePendingChat(kind)); // Dec 11 client: task → "Open the conversation"
+  useEffect(() => {
+    const h = (e: Event) => { const d = (e as CustomEvent).detail; if (d?.kind === kind) { takePendingChat(kind); setWantChat(Number(d.userId)); } };
+    window.addEventListener('zlz:open-chat', h);
+    return () => window.removeEventListener('zlz:open-chat', h);
+  }, [kind]);
   const contacts = useQuery<{ data: any[] }>({
     queryKey: ['dm-contacts', kind],
     queryFn:  () => (kind === 'stores' ? dm.suppliers() : dm.volunteers()) as Promise<{ data: any[] }>,
   });
+  useEffect(() => {
+    if (wantChat == null || !contacts.data) return;
+    const r: any = (contacts.data?.data ?? []).find((x: any) => Number(x.user_id) === wantChat);
+    setWantChat(null);
+    if (!r) return;
+    const first = r.first_name ?? r.firstName ?? '', last = r.last_name ?? r.lastName ?? '';
+    const name = kind === 'stores' ? (r.name ?? `${first} ${last}`.trim()) : `${first} ${last}`.trim();
+    setSelected({ userId: Number(r.user_id), name, color: kind === 'stores' ? supplierHue(name) : driverHue(name) });
+  }, [wantChat, contacts.data, kind]);
   // Last-message preview per peer for the chat list (replaces "Tap to open chat").
   const threadsQ = useQuery({ queryKey: ['dm-threads'], queryFn: dm.threads, refetchInterval: 30_000 }); // Nov 3 client: speed (was 20 s)
   const threadByPeer = (threadsQ.data?.data?.threads ?? []).reduce(
@@ -3384,7 +3741,7 @@ function ChatList({ kind }: { kind: 'stores' | 'volunteers' }) {
         <button onClick={() => setSelected(null)} className="self-start text-[12px] text-forest font-bold mb-2 hover:underline">
           ← Back to {kind === 'stores' ? 'stores' : 'drivers'}
         </button>
-        <ChatThread userId={selected.userId} title={selected.name}
+        <ChatThread userId={selected.userId} title={selected.name} todo
                     subtitle={kind === 'stores' ? 'Store contact' : 'Driver'} color={selected.color} />
       </div>
     );
@@ -3451,7 +3808,7 @@ function ChatList({ kind }: { kind: 'stores' | 'volunteers' }) {
       })}
       {unlinkedCount > 0 && (
         <div className="text-[11px] text-muted pt-2">
-          {unlinkedCount} {kind === 'stores' ? 'store' : 'driver'}{unlinkedCount === 1 ? '' : 's'} not yet linked to a user account — invite them from {kind === 'stores' ? 'Suppliers' : 'Drivers'} to enable chat.
+          {unlinkedCount} {kind === 'stores' ? 'store' : 'driver'}{unlinkedCount === 1 ? '' : 's'} not yet linked to a user account — invite them from {kind === 'stores' ? 'Stores' : 'Drivers'} to enable chat.
         </div>
       )}
     </div>
@@ -3692,7 +4049,7 @@ function PickupsRangeView({ mode, search, onOpen, onAssign, onEdit, onDuplicate,
   }, [filtered, shown]);
   function exportCsv() {
     const esc = (v: unknown) => { const t = String(v ?? ''); return /[",\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
-    const head = ['Ref #', 'Date', 'Time', 'Supplier / pickup', 'Type', 'Source', 'Status', 'Drivers', 'Address', 'Food', 'Instructions', 'Notes'];
+    const head = ['Ref #', 'Date', 'Time', 'Store / pickup', 'Type', 'Source', 'Status', 'Drivers', 'Address', 'Food', 'Instructions', 'Notes'];
     const lines = filtered.map((p) => [
       p.ref_number ?? p.id, String(p.scheduled_date).slice(0, 10), fmtTime(String(p.scheduled_time ?? '').slice(0, 5)),
       rowLabel(p), p.steady_pickup_id != null ? 'Steady' : 'One-Time', pickupSource(p), statusLabelOf(p), rowDrivers(p).join('; '),
@@ -3738,7 +4095,7 @@ function PickupsRangeView({ mode, search, onOpen, onAssign, onEdit, onDuplicate,
           <option value="one-time">One-Time only</option>
         </select>
         <select value={supplier} onChange={(e) => setSupplier(e.target.value)} className={cx(sel, 'max-w-[200px]')}>
-          <option value="">All suppliers</option>
+          <option value="">All stores</option>
           {supplierOptions.map((x) => <option key={x} value={x}>{x}</option>)}
         </select>
         <select value={driver} onChange={(e) => setDriver(e.target.value)} className={cx(sel, 'max-w-[200px]')}>
@@ -3766,7 +4123,7 @@ function PickupsRangeView({ mode, search, onOpen, onAssign, onEdit, onDuplicate,
             <div className="text-[11px] font-extrabold uppercase tracking-[.05em] mb-2.5 text-muted">{dayLabel(d)} · {dayTotals.get(d) ?? items.length}</div>
             <div className="space-y-2.5">
               {items.map((p) => (
-                <CoordRow key={p.id} p={p}
+                <CoordRow key={p.id} p={p} layout="live" /* Dec 24 client: the same 4-section card everywhere */ tone={pickupsTone(p)} /* Dec 24 client: + the Live Board color bar */
                           onAssign={onAssign ? () => onAssign(p) : () => {}}
                           onOpen={() => onOpen(Number(p.id))}
                           onEdit={onEdit ? () => onEdit(p) : undefined}
@@ -3790,13 +4147,14 @@ function PickupsRangeView({ mode, search, onOpen, onAssign, onEdit, onDuplicate,
 }
 
 function PickupsSubTabStrip({
-  current, onChange, counts,
+  current, onChange, counts, dispatcher,
 }: {
   current: PickupsSubTab;
   onChange: (t: PickupsSubTab) => void;
   counts: { attention: number; upcoming: number; completed: number; history: number; today: number };
+  dispatcher?: boolean;
 }) {
-  const tabs: { key: PickupsSubTab; label: string; count?: number; accent?: boolean }[] = [
+  const allTabs: { key: PickupsSubTab; label: string; count?: number; accent?: boolean }[] = [
     { key: 'today',     label: 'Today',              count: counts.today },
     { key: 'calendar',  label: 'Calendar' },
     { key: 'history',   label: 'History' },
@@ -3804,6 +4162,13 @@ function PickupsSubTabStrip({
     { key: 'attention', label: 'Needs attention',    count: counts.attention, accent: counts.attention > 0 },
     { key: 'closeout',  label: 'Close out' }, // Oct 21 client: end-of-day close-out
   ];
+  // #2 Dec 21: dispatchers get a trimmed strip (last 48h + today) â€” no
+  // Calendar / History / Steady. Office keeps every tab.
+  const tabs = dispatcher
+    ? allTabs
+        .filter((t) => t.key === 'today') // Dec 22 client: "only 48 hrs, no other tabs" (was + Needs attention / Close out)
+        .map((t) => (t.key === 'today' ? { ...t, label: 'Recent' } : t))
+    : allTabs;
   return (
     <div className="mb-4 flex items-center gap-1.5 border-b border-line overflow-x-auto">
       {tabs.map((t) => {
@@ -3850,8 +4215,7 @@ function groupByDate(items: PiRow[]) {
       || CLOSED_OFFICE_STATUSES.includes(officeStatusOf(it));
     const hasDriver = (it.signups?.length ?? 0) > 0;
     if (!closed && !hasDriver && !(it as any).dropOffOnly) { // Oct 22 client: drop-off days never "Looking for a driver"
-      const startMs = new Date(it.scheduled_date.slice(0, 10) + 'T' +
-        (it.scheduled_time || '00:00:00')).getTime();
+      const startMs = nyWallMs(it.scheduled_date, it.scheduled_time);
       const windowEnd = it.must_pickup_by ? new Date(it.must_pickup_by).getTime() : startMs + 60 * 60_000;
       if (windowEnd < now) { overdue.push(it); continue; }
     }
@@ -3971,7 +4335,7 @@ function SmsComboPanel() {
 // Oct 2 client: portal "on duty" login (replaces phone-queue tracking).
 function DutyToggle() {
   const qc = useQueryClient();
-  const me = useQuery({ queryKey: ['duty-me'], queryFn: () => api<{ data: { onDuty: boolean; onAt: string | null } }>('/api/duty/me'), refetchInterval: 60_000, retry: false });
+  const me = useQuery<{ data: { onDuty: boolean; onAt: string | null } }>({ queryKey: ['duty-me'], queryFn: () => summaryPart('duty-me'), retry: false }); // Dec 24 speed
   const m = useMutation({
     mutationFn: (on: boolean) => api(on ? '/api/duty/on' : '/api/duty/off', { method: 'POST' }),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['duty-me'] }); qc.invalidateQueries({ queryKey: ['duty-now'] }); qc.invalidateQueries({ queryKey: ['duty-history'] }); },
@@ -4014,10 +4378,9 @@ const hourLabel = (h: number) => `${h % 12 === 0 ? 12 : h % 12} ${h < 12 ? 'AM' 
 // Oct 9 client: removed the "Need a driver? Text these drivers" box (not clear enough).
 function UsuallyActiveNow({ onOpenPerson }: { onOpenPerson: (id: number) => void }) {
   const [open, setOpen] = useState(false);
-  const q = useQuery({
+  const q = useQuery<TypicalNow>({
     queryKey: ['dashboard-typical-now'],
-    queryFn: () => api<TypicalNow>('/api/dashboard/typical-now'),
-    refetchInterval: 15 * 60_000,
+    queryFn: () => summaryPart('typical-now'), // Dec 24 speed: one office request; the office timer refreshes it (15 min)
   });
   const d = q.data;
   if (!d) return null;
@@ -4086,19 +4449,32 @@ function UsuallyActiveNow({ onOpenPerson }: { onOpenPerson: (id: number) => void
 }
 
 function OnDutyNow() {
-  const q = useQuery({ queryKey: ['duty-now'], queryFn: () => api<{ data: { userId: number; name: string | null; onAt: string }[] }>('/api/duty/now'), refetchInterval: 60_000, retry: false });
+  // Dec 24 speed: one office request (office-summary.ts); the office timer refreshes both (60 s, as before).
+  const q = useQuery<{ data: { userId: number; name: string | null; onAt: string }[] }>({ queryKey: ['duty-now'], queryFn: () => summaryPart('duty-now'), retry: false });
+  // Nov 11 client: "say there's a backup number whenever there's no one on duty" - where ext. 103 calls go now
+  const fw = useQuery<{ data: { state: { name: string | null; source: string | null; number: string | null; backup: string | null }; backupLabel?: string | null } }>({ queryKey: ['duty-calls-go'], queryFn: () => summaryPart('pbx-forward'),
+    retry: false });
   const rows = q.data?.data ?? [];
   if (!q.data) return null;
-  return rows.length === 0
-    ? <span className="text-clay font-bold">Nobody on duty</span>
-    : <span className="text-ink">🟢 On duty: <b>{rows.map((r) => r.name ?? 'Someone').join(', ')}</b></span>;
+  const st = fw.data?.data.state;
+  const toBackup = !!st?.number && (st.source === 'backup' || st.number === st.backup);
+  const calls = !st ? null : toBackup ? `the backup cell${fw.data?.data.backupLabel ? ` (${fw.data.data.backupLabel})` : ''}` : st.number ? st.name : null;
+  if (rows.length === 0)
+    return <span><span className="text-clay font-bold">Nobody on duty</span>{calls && <span className="text-ink"> · 📞 Calls go to <b>{calls}</b></span>}</span>;
+  // Nov 17 client: a dispatcher with the portal open counts as "on duty", but ext. 103 follows the schedule.
+  // When the calls go somewhere else (the backup cell at night, another dispatcher), say "Signed in" and where the calls go.
+  const short = (n: string | null) => { const p = String(n ?? '').trim().split(/\s+/); return p.length > 1 ? `${p[0]} ${p[p.length - 1]![0]}.`.toLowerCase() : String(n ?? '').trim().toLowerCase(); };
+  const callsHere = !st || (!toBackup && !!st.number && rows.some((r) => short(r.name) === short(st.name) || String(r.name ?? '').toLowerCase().startsWith(String(st.name ?? '').toLowerCase().replace(/\.$/, ''))));
+  const names = rows.map((r) => r.name ?? 'Someone').join(', ');
+  return callsHere
+    ? <span className="text-ink">🟢 On duty: <b>{names}</b></span>
+    : <span className="text-ink" data-signed-in-not-calls><span className="text-muted">Signed in: </span><b>{names}</b>{calls ? <> · 📞 Calls go to <b>{calls}</b></> : <> · <span className="text-muted">calls don't go to a cell</span></>}</span>;
 }
 
 function SmsPausedGlobalBanner({ onOpen }: { onOpen: () => void }) {
-  const q = useQuery({
+  const q = useQuery<Awaited<ReturnType<typeof adminSmsPause.status>>>({
     queryKey: ['admin-sms-pause'],
-    queryFn: () => adminSmsPause.status(),
-    refetchInterval: 60_000, // Nov 3 client: speed (was 20 s; Pause / Resume here refreshes it at once)
+    queryFn: () => summaryPart('sms-pause'), // Dec 24 speed: one office request; the office timer refreshes it (60 s; Pause / Resume here refreshes it at once)
     retry: false,
   });
   if (!q.data?.paused) return null;
@@ -4113,7 +4489,7 @@ function SmsPausedGlobalBanner({ onOpen }: { onOpen: () => void }) {
 
 // Oct 5 (review items 7 + 12): effective sending mode + pause ALL messages.
 function SendingModeLine() {
-  const q = useQuery({ queryKey: ['sms-sending-mode'], queryFn: () => adminSmsPause.mode(), refetchInterval: 30_000, retry: false });
+  const q = useQuery<Awaited<ReturnType<typeof adminSmsPause.mode>>>({ queryKey: ['sms-sending-mode'], queryFn: () => summaryPart('sending-mode'), retry: false }); // Dec 24 speed: office timer (30 s)
   const m = q.data?.data;
   if (!m) return null;
   const parts: { text: string; tone: string }[] = [];
@@ -4136,7 +4512,7 @@ function SendingModeLine() {
 
 function SmsPauseBanner() {
   const qc = useQueryClient();
-  const q = useQuery({ queryKey: ['admin-sms-pause'], queryFn: () => adminSmsPause.status(), refetchInterval: 60_000 }); // Nov 3 client: speed (was 20 s)
+  const q = useQuery<Awaited<ReturnType<typeof adminSmsPause.status>>>({ queryKey: ['admin-sms-pause'], queryFn: () => summaryPart('sms-pause') }); // Nov 3 client: speed (was 20 s); Dec 24: one office request, office timer (60 s)
   const [until, setUntil] = useState<'none' | '1h' | '3h' | 'morning' | 'custom'>('none');
   // Oct 5 client: "allow custom date time as well".
   const [customAt, setCustomAt] = useState('');
@@ -4243,8 +4619,8 @@ const SCHED_SUBS = new Set(['schedule', 'who', 'forwarding', 'roster', 'calendar
 const SUB_FOLD: Record<string, string> = { roster: 'roster', calendar: 'calendar', shifts: 'calendar', template: 'template' };
 // Admin → Dispatch settings keeps only the bigger settings. Not 'calls': #coord/dispatchers-combo/calls = Calls history.
 // Nov 6 client: + "Driver replies & alerts" (Who gets driver replies + the 90-minute alert, moved off the Dispatch page).
-type SetupSubTab = 'logins' | 'phone' | 'voicemail' | 'replies';
-const SETUP_OLD_SUB: Record<string, SetupSubTab> = { staff: 'logins', attendance: 'logins', logins: 'logins', phone: 'phone', voicemail: 'voicemail', replies: 'replies', alerts: 'replies' };
+type SetupSubTab = 'logins' | 'phone' | 'voicemail' | 'replies' | 'group';
+const SETUP_OLD_SUB: Record<string, SetupSubTab> = { staff: 'logins', attendance: 'logins', logins: 'logins', phone: 'phone', voicemail: 'voicemail', replies: 'replies', alerts: 'replies', group: 'group' };
 /** Nov 5 client: where an old Dispatch link (#coord/dispatchers-combo/<sub>) goes now; null = it stays on Dispatch. */
 function oldDispatchLink(sub?: string): TabKey | null {
   if (sub === 'reports') return 'dispatch-reports';
@@ -4315,11 +4691,11 @@ function MyDispatchPanel() {
   useEffect(() => { if (sub) writeCoordNav({ tab: 'my-shift' }); }, []);
   useScrollToOldSub(sub);
   return (
-    <div className="space-y-4"><DispatchScreen below={<WhoGetsCallsPanel readOnly />} />{/* Nov 2 client: dispatcher view; Nov 6 client: one page */}
+    <div className="space-y-4"><DispatchScreen top={<MyDispatchCard />} mine below={<WhoGetsCallsPanel readOnly />} />{/* Nov 2 client: dispatcher view; Nov 6 client: one page; Dec 22 client: + Take / End card */}
       {/* Nov 5 client: "Today is still too much going on" — the rest is folded */}
       <details className="rounded-[14px] border border-line bg-paper" data-today-more>
-        <summary className="cursor-pointer select-none px-4 py-2.5 text-[13.5px] font-bold text-muted">⚙️ My shifts, phone alerts and settings</summary>
-        <div className="px-4 pb-4 space-y-4"><PhoneAlertsButton />{/* Oct 11 client */}<MyDispatchSettings />{/* Nov 5 client */}<MyShiftPanel /></div>
+        <summary className="cursor-pointer select-none px-4 py-2.5 text-[13.5px] font-bold text-muted">⚙️ My week and settings</summary>
+        <div className="px-4 pb-4 space-y-4"><MyWeek />{/* Dec 22 client: read-only (sign in / out = the Take / End card above) */}<PhoneAlertsButton />{/* Oct 11 client */}<MyDispatchSettings startOpen />{/* Nov 5 client */}</div>
       </details>
     </div>
   );
@@ -4376,7 +4752,8 @@ function DispatchSetupPanel() {
   const tabs: { key: SetupSubTab; label: string }[] = [
     { key: 'logins', label: 'Logins & attendance' },
     { key: 'replies', label: 'Driver replies & alerts' }, // Nov 6 client
-    ...(office ? [{ key: 'phone' as SetupSubTab, label: 'Phone system' }, { key: 'voicemail' as SetupSubTab, label: 'Voicemail' }] : []),
+    ...(office ? [{ key: 'phone' as SetupSubTab, label: 'Phone system' }, { key: 'voicemail' as SetupSubTab, label: 'Voicemail' },
+                  { key: 'group' as SetupSubTab, label: '👥 Dispatcher group' }] : []), // Nov 23 client
   ];
   return (
     <div className="space-y-3" data-dispatch-setup>
@@ -4412,6 +4789,7 @@ function DispatchSetupPanel() {
           <OfficePhonePanel />{/* the phone system + the full forwarding card (⚙️ Change forwarding) */}
         </div>
       )}
+      {sub === 'group' && office && <DispatchGroupPanel />}{/* Nov 23 client */}
       {sub === 'voicemail' && office && <VoicemailPanel />}{/* Nov 3 client: admins only (was on Dispatch → Now) */}
     </div>
   );

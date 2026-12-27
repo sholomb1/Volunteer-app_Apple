@@ -89,15 +89,16 @@ const DISPATCHER_ALLOWED_TABS = new Set([
   'my-shift',          // My Shift
   // Nov 4 Yakov: "Food to handle" crossed out of the dispatcher menu (was Oct 30 client) — see DISPATCHER_HIDDEN_TABS.
   'donations',        // Food Donations (Oct 7 client)
+  'announcements',     // Dec 20 Yakov: Announcements board
   'change-password',   // rotate own password
 ]);
 // Oct 21 client (Yakov): "they should have it" — dispatchers get Messaging (Driver messages,
 // Who gets texts, How texting works, Chat: Stores, SMS Composer), whatever their page access says.
 // Oct 22 client (dispatcher view): Messaging = Driver messages only (Texts / App chat / WhatsApp).
-const DISPATCHER_MESSAGING_TABS = new Set(['driver-replies']);
+const DISPATCHER_MESSAGING_TABS = new Set(['driver-replies', 'chat-dispatchers', 'recent-sends', 'announcements']); // Dec 17 client: dispatcher chat; Dec 21 #8: Recent sends
 // Oct 22 client (dispatcher view): never shown to a dispatcher login, whatever its page access says
 // (the server refuses them too: apps/api/src/dispatcher-rules.ts).
-const DISPATCHER_HIDDEN_TABS = new Set(['suppliers', 'signups', 'who-gets-texts', 'texting-rules', 'chat-stores', 'chat-volunteers', 'sms-combo', 'emails', 'food-handle']); // Nov 4 Yakov: + Food to handle
+const DISPATCHER_HIDDEN_TABS = new Set(['suppliers', 'signups', 'who-gets-texts', 'texting-rules', 'chat-stores', 'chat-volunteers', 'sms-combo', 'emails', 'food-handle', 'tasks', 'recruiting', 'prospects']); // Nov 4 Yakov: + Food to handle; Dec 20 client: + Tasks & follow-ups
 export function isDispatcherLogin(role?: string | null): boolean {
   return String(role ?? getUser()?.role ?? '').toLowerCase() === 'dispatcher';
 }
@@ -107,19 +108,23 @@ export function dispatcherHiddenTab(role: string | null | undefined, tabKey: str
 }
 // Oct 2 client (invite + access levels): which main-menu section each page is in.
 const TAB_SECTION: Record<string, string> = {
+  announcements: 'messaging',
+  'recent-sends': 'messaging', // Dec 21 #8
   live: 'live', pickups: 'pickups', calendar: 'pickups', steady: 'pickups', donations: 'pickups', 'food-handle': 'pickups', // Oct 30 client
   volunteers: 'volunteers', suppliers: 'suppliers', coverage: 'map',
   tasks: 'tasks', recruiting: 'tasks', prospects: 'tasks', reports: 'reports',
-  'sms-combo': 'messaging', 'chat-volunteers': 'messaging', 'chat-stores': 'messaging', 'driver-replies': 'messaging',
+  'sms-combo': 'messaging', 'chat-volunteers': 'messaging', 'chat-stores': 'messaging', 'driver-replies': 'messaging', 'chat-dispatchers': 'messaging',
   'dispatchers-combo': 'admin', shifts: 'admin', 'center-help': 'admin', 'holiday-sms': 'admin',
   'kiosk-activity': 'admin', 'app-usage': 'admin', settings: 'admin', neighborhoods: 'admin',
+  pantry: 'admin', // Dec 21 fix: was missing, hid Pantry Stock from custom-access office logins
 };
 export function canSeeTab(role: string | null | undefined, tabKey: string): boolean {
   const isDispatcher = (role ?? '').toLowerCase() === 'dispatcher';
   if (tabKey === 'my-shift') return isDispatcher;
   if (tabKey === 'change-password') return true;
   if (isDispatcher && DISPATCHER_HIDDEN_TABS.has(tabKey)) return false; // Oct 22 client
-  if (isDispatcher && DISPATCHER_MESSAGING_TABS.has(tabKey)) return true; // Oct 21 client
+  if (isDispatcher && DISPATCHER_MESSAGING_TABS.has(tabKey)) return true;
+  if (isDispatcher && tabKey === 'tasks') return true; // Dec 10 client: dispatchers make + follow their tasks (Move to To-Do) // Oct 21 client
   const sections = getUser()?.accessSections;
   if (Array.isArray(sections) && sections.length > 0) {
     const sec = TAB_SECTION[tabKey];
@@ -316,6 +321,15 @@ function speedFlush() {
     body: JSON.stringify({ screen, samples }) }).catch(() => { /* ignore */ });
 }
 
+/** Dec 24 speed: the same Error api() throws for a non-OK reply (office-summary.ts: one part's error). */
+export function apiErrorFrom(status: number, body: any, path: string): Error & { status?: number; body?: any } {
+  const err = new Error(friendlyError(status, body)) as Error & { status?: number; body?: any };
+  err.body = body;
+  err.status = status;
+  try { (window as any).__zlzLastApiError = { at: Date.now(), status, path, message: err.message }; } catch { /* no window */ }
+  return err;
+}
+
 export async function api<T = unknown>(path: string, init: RequestInit = {}): Promise<T> {
   const headers: Record<string, string> = { ...((init.headers as Record<string, string>) || {}) };
   // Always declare JSON content-type for body-bearing verbs. CapacitorHttp
@@ -509,9 +523,23 @@ export async function login(username: string, password: string): Promise<AuthUse
 // Called on portal mount so an existing session picks up test-mode changes
 // made from a different device / after backend upgrades. Silently swallows
 // network errors — a stale localStorage user still works for offline UX.
+// Dec 24 speed: ONE /auth/me per page open (it was asked for 3 times: this, the office portal's access check and
+// the View switch's driver link). Every caller shares the same answer for a minute; a failed ask isn't kept.
+type MeReply = { user: AuthUser; sandboxAvailable?: boolean };
+let meShared: { at: number; token: string | null; p: Promise<MeReply> } | null = null;
+export function fetchMeShared(): Promise<MeReply> {
+  const token = getToken();
+  if (meShared && meShared.token === token && Date.now() - meShared.at < 60_000) return meShared.p;
+  const p = api<MeReply>('/api/auth/me');
+  const entry = { at: Date.now(), token, p };
+  meShared = entry;
+  p.catch(() => { if (meShared === entry) meShared = null; });
+  return p;
+}
+
 export async function refreshMeFromServer(): Promise<void> {
   try {
-    const res = await api<{ user: AuthUser; sandboxAvailable?: boolean }>('/api/auth/me');
+    const res = await fetchMeShared();
     const existing = getUser();
     if (existing) setAuth(getToken(), { ...existing, ...res.user });
     setSandboxAvailable(!!res.sandboxAvailable);
@@ -524,6 +552,7 @@ export async function setUserTestMode(mode: 'sandbox' | 'live_test'): Promise<vo
     method: 'PATCH',
     body: JSON.stringify({ testMode: mode }),
   });
+  meShared = null; // Dec 24 speed: the next /auth/me is fresh
   const u = getUser();
   if (u) setAuth(getToken(), { ...u, testMode: mode });
 }
@@ -546,6 +575,8 @@ export type OpenPickup = {
   // C4 Aug 13 — populated once the driver marks Picked Up.
   picked_up_at?: string | null;
   signups: SignupRow[];
+  // Oct 11 client: map pin (first stop's saved spot; a delivery pins at the office). Dec 24: "Closest first".
+  lat?: number | string | null; lng?: number | string | null;
 };
 export type MyPickup = OpenPickup & {
   assignment_id: number; assignment_status: string;
@@ -797,6 +828,11 @@ export const adminUsers = {
     api<{ data: AdminUser }>(`/api/admin-users/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
   remove: (id: number) => api(`/api/admin-users/${id}`, { method: 'DELETE' }),
 };
+// Nov 22 client: which office logins get a TEXT copy of App chat messages to the office (default: none).
+export const officeChatTexts = {
+  get: () => api<{ data: { userIds: number[] } }>('/api/admin/office-chat-texts'),
+  set: (userId: number, on: boolean) => api<{ data: { userIds: number[] } }>('/api/admin/office-chat-texts', { method: 'PUT', body: JSON.stringify({ userId, on }) }),
+};
 
 // Volunteer self-profile
 // C9 Aug 14 — notifChannel + quietDays + vacation range added.
@@ -826,12 +862,15 @@ export type ReachChoice = 'text' | 'whatsapp' | 'both' | 'app' | 'none';
 // Oct 28 client: 📱 App notifications / 🟢 WhatsApp / 💬 Text message ticks — any mix, or none.
 export type AlertChoices = { app: boolean; whatsapp: boolean; text: boolean };
 export type DriverSettings = {
+  pushReminders?: boolean; // Nov 16 client: app push also for the office's reminders
+  waBackupText?: boolean; // Dec 22 client: "If WhatsApp isn't working, text me instead" (ON unless turned off)
   channel: ReachChoice; notifChannel: string; contactChannel: string; smsOptIn: boolean; whatsappReady: boolean;
   alerts?: AlertChoices; // Oct 28 client (an older API leaves it out: derived from notifChannel / contactChannel)
   isAvailable: boolean; unavailableUntil: string | null; vacationFrom: string | null; vacationUntil: string | null;
   quietDays: number; quietWindows: Array<{ start: string; end: string; days?: number }>; // Oct 14 client: + days (bit 0 = Sunday)
   texting: { texting: string; quiet: string | null; days: string | null; away: string | null; check: boolean; quietMinutes: number };
   steadyReminders: boolean; hasSteady: boolean;
+  steadyReminderBy?: 'text' | 'push' | 'both'; // Dec 23 client: Steady pickup reminder by Text / App notification / Both
   waConfirm?: WaConfirmInfo; // Oct 30 client: confirm WhatsApp
 };
 // Oct 30 client: confirm WhatsApp — confirmed = he wrote to us on WhatsApp, or our last WhatsApp went through.
@@ -1176,9 +1215,17 @@ export const broadcast = {
   // §5 — office SMS composer. "Pickup SMS" uses pickup-broadcast (§2 codes);
   // "Other SMS" uses plain /sms/broadcast. `sendAllOpen` fires the one-shot
   // "here are today's open pickups" list (§2.5).
-  smsBroadcast: (body: { body: string; volunteerIds?: number[] }) =>
+  // Nov 9 client: + sendHow ("How should this go out?") and the counts for the Send box.
+  smsBroadcast: (body: { body: string; volunteerIds?: number[]; sendHow?: { how: 'each' | 'text' | 'whatsapp'; app: boolean }; kind?: 'pickup' | 'other' | 'store'; overrideQuiet?: boolean; includeHeld?: boolean; skipIds?: number[] }) =>
     api<{ data: { sent: number; failed: number; attempted: number } }>(
       `/api/sms/broadcast`, { method: 'POST', body: JSON.stringify(body) }),
+  // Dec 21 client (#5): hand-picked drivers who normally don't get pickup texts right now (ask "include them?").
+  pickCheck: (volunteerIds: number[]) =>
+    api<{ data: { held: Array<{ id: number; name: string; reason: string }>; blocked: Array<{ id: number; name: string; reason: string }> } }>(
+      `/api/sms/broadcast/pick-check`, { method: 'POST', body: JSON.stringify({ volunteerIds }) }),
+  smsBroadcastPlan: (volunteerIds?: number[], ignoreQuiet?: boolean) =>
+    api<{ data: import('./send-how').SendPlan }>(
+      `/api/sms/broadcast/plan`, { method: 'POST', body: JSON.stringify({ ...(volunteerIds ? { volunteerIds } : {}), ...(ignoreQuiet ? { ignoreQuiet: true } : {}) }) }),
   sendAllOpen: (body: { volunteerIds?: number[] }) =>
     api<{ data: { sent: number; failed: number; attempted: number; openPickups: number; preview?: string; note?: string } }>(
       `/api/sms/send-all-open`, { method: 'POST', body: JSON.stringify(body) }),
@@ -1188,7 +1235,7 @@ export const broadcast = {
     api<{ data: any }>('/api/sms/templates', { method: 'POST', body: JSON.stringify(body) }),
   deleteTemplate: (id: number) => api(`/api/sms/templates/${id}`, { method: 'DELETE' }),
   listScheduled: () => api<{ data: Array<{ id: number; body: string; volunteer_ids: number[] | null; message_type: string; send_at: string; created_at: string }> }>('/api/sms/scheduled'),
-  scheduleSms:  (body: { body: string; volunteerIds?: number[]; messageType: 'pickup' | 'other'; sendAt: string }) =>
+  scheduleSms:  (body: { body: string; volunteerIds?: number[]; messageType: 'pickup' | 'other'; sendAt: string; sendHow?: { how: 'each' | 'text' | 'whatsapp'; app: boolean } }) =>
     api<{ data: any }>('/api/sms/scheduled', { method: 'POST', body: JSON.stringify(body) }),
   cancelScheduled: (id: number) => api(`/api/sms/scheduled/${id}`, { method: 'DELETE' }),
   storeBroadcast: (body: { body: string; supplierIds: number[] }) =>
@@ -1522,6 +1569,8 @@ export type AppVersionInfo = {
     minVersionCode: number | null;
     iosAppStoreUrl: string | null;
   };
+  // Dec 2 client: the version the App Store has now (null = could not tell).
+  ios?: { storeVersion: string | null };
 };
 // Oct 21 client: Reports -> App usage row (+ days used in 7 / 30 days, version code, old app flag).
 export type AppUsageRow = {
@@ -1626,6 +1675,7 @@ export type DispWeeklyRow = {
   startAt: string; endAt: string;   // ISO tstz
   shiftId: number | null;
   volunteerId: number | null; firstName: string | null; lastName: string | null; phone: string | null;
+  unitNumber?: number | string | null; // Nov 17 client: flyer shows "YH #12"
   recurringShiftId?: number | null; everyWeek?: boolean; // Nov 6 Yakov: covered by a running weekly series
 };
 export const dispatcherShifts = {

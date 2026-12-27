@@ -2,6 +2,7 @@ import { applyDisplayPrefs } from './design';
 import { Component, StrictMode, type ErrorInfo, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App';
+import './poll-focus'; // Dec 24 speed: polling pauses while the app / tab is hidden
 import { DialogHost, uiNotify } from './ui-dialogs';
 // Oct 5 client: every alert() becomes an in-page notice.
 window.alert = (m?: unknown) => uiNotify(String(m ?? ''));

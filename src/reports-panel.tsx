@@ -151,7 +151,7 @@ export function ReportsPanel({ onNavigateTab }: { onNavigateTab?: (tab: string) 
       const allRows = full.data ?? [];
 
       // Column order MATCHES the on-screen table (ID injected first).
-      const head = ['Pickup #', 'Date', 'Time', 'Supplier', 'Volunteer(s)', 'Type', 'Qty', 'Status', 'Source', 'Form submitted by']; // Oct 13 client: + Source; Oct 14 client: + Form submitted by
+      const head = ['Pickup #', 'Date', 'Time', 'Store', 'Volunteer(s)', 'Type', 'Qty', 'Status', 'Source', 'Form submitted by']; // Oct 13 client: + Source; Oct 14 client: + Form submitted by
       const lines = allRows.map((r) => [
         (r as any).ref_number ?? r.id ?? '',
         String(r.scheduled_date ?? '').slice(0, 10),
@@ -437,7 +437,7 @@ export function ReportsPanel({ onNavigateTab }: { onNavigateTab?: (tab: string) 
                    className={cx(filterInput, 'mt-1 w-full')} />
           </label>
           <label className="block">
-            <span className="text-[11.5px] font-extrabold uppercase tracking-[.06em] text-muted">Supplier</span>
+            <span className="text-[11.5px] font-extrabold uppercase tracking-[.06em] text-muted">Store</span>
             <select value={supplierId} onChange={(e) => setSupplierId(e.target.value)} className={cx(filterInput, 'mt-1 w-full')}>
               <option value="">All</option>
               {(suppliers.data?.data ?? []).map((s) => (
@@ -493,7 +493,7 @@ export function ReportsPanel({ onNavigateTab }: { onNavigateTab?: (tab: string) 
                 <tr className="text-left border-b border-line bg-cream/40">
                   <th className="px-3 py-2.5 font-extrabold uppercase text-[11.5px] tracking-[.06em] text-muted">Date</th>
                   <th className="px-3 py-2.5 font-extrabold uppercase text-[11.5px] tracking-[.06em] text-muted">Time</th>
-                  <th className="px-3 py-2.5 font-extrabold uppercase text-[11.5px] tracking-[.06em] text-muted">Supplier</th>
+                  <th className="px-3 py-2.5 font-extrabold uppercase text-[11.5px] tracking-[.06em] text-muted">Store</th>
                   <th className="px-3 py-2.5 font-extrabold uppercase text-[11.5px] tracking-[.06em] text-muted">Volunteer(s)</th>
                   <th className="px-3 py-2.5 font-extrabold uppercase text-[11.5px] tracking-[.06em] text-muted">Type</th>
                   <th className="px-3 py-2.5 font-extrabold uppercase text-[11.5px] tracking-[.06em] text-muted">Qty</th>
@@ -723,6 +723,7 @@ type SmsDeliveryRow = {
   status: string; status_label: string;
   reason: string | null; reason_label: string | null;
   requested_at: string; sent_at: string | null; delivered_at: string | null; failed_at: string | null;
+  channel?: 'text' | 'whatsapp' | 'app'; channel_label?: string; // Nov 9 client: how this person got it
 };
 type SmsDeliveryRes = { data: SmsDeliveryRow[]; totals: Record<string, number>; range: string };
 // Oct 14 client: texts that failed, by send, each person with the reason (TextDrip's own error),
@@ -814,7 +815,8 @@ function SmsDeliveryReport() {
   });
   const rows = q.data?.data ?? [];
   const totals = q.data?.totals ?? { requested: 0, sent: 0, failed: 0, suppressed: 0, delivered: 0, all: 0 };
-  const sourceOptions = Array.from(new Set(rows.map((r) => r.source))).sort();
+  // Nov 9 client: one send = its texts + WhatsApps + app notifications (the server matches all three).
+  const sourceOptions = Array.from(new Set(rows.map((r) => r.source.replace(/-(wa|app)$/, '')))).sort();
   return (
     <div className="space-y-3">
       <div className="rounded-[14px] border border-line bg-paper p-3 space-y-2">
@@ -888,8 +890,15 @@ function SmsDeliveryReport() {
                   <div className="font-bold text-ink"><Name>{stripUnit(r.volunteer_name) || 'Unknown'}</Name></div>
                   <div className="text-[11px] text-muted">{r.phoneFormatted}</div>
                 </td>
-                <td className="px-3 py-1.5 text-muted">{r.source}</td>
+                <td className="px-3 py-1.5 text-muted">{r.source.replace(/-(wa|app)$/, '')}</td>
                 <td className="px-3 py-1.5">
+                  {r.channel_label && (
+                    <div className={cx('inline-block mb-0.5 rounded-full px-2 py-0.5 text-[10.5px] font-extrabold',
+                      r.channel === 'whatsapp' ? 'bg-sage text-forest-deep' : r.channel === 'app' ? 'bg-sky-soft text-sky-deep' : 'bg-cream text-ink')}>
+                      {r.channel === 'whatsapp' ? '🟢 ' : r.channel === 'app' ? '📱 ' : '💬 '}{r.channel_label}
+                    </div>
+                  )}{/* Nov 9 client: text / WhatsApp / app per person */}
+                  {(r.channel ?? 'text') === 'text' && (
                   <div className={cx('font-bold',
                     r.status === 'sent' || r.status === 'delivered' ? 'text-forest' :
                     r.status === 'failed'                            ? 'text-clay'   :
@@ -897,7 +906,8 @@ function SmsDeliveryReport() {
                                                                        'text-amber-700')}>
                     {r.status_label}
                   </div>
-                  {r.reason_label && <div className="text-[11px] text-muted">{r.reason_label}</div>}
+                  )}
+                  {r.reason_label && (r.channel ?? 'text') === 'text' && <div className="text-[11px] text-muted">{r.reason_label}</div>}
                 </td>
                 <td className="px-3 py-1.5 max-w-[360px]">
                   <div className="text-ink truncate" title={r.body_preview}>{r.body_preview}</div>

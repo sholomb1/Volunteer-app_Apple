@@ -12,12 +12,13 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from './api';
 import { cx } from './design';
+import { MyNotifyEmailBox } from './my-notify-email'; // Dec 22 client: "Send my emails to"
 
-export type DispatcherPref = { calls: boolean; remind: boolean; remindMin: number; thanks: boolean };
+export type DispatcherPref = { calls: boolean; remind: boolean; remindMin: number; thanks: boolean; copies: boolean }; // Dec 22 client: + copies
 type Texts = { remind: string; thanks: string };
 type AllPrefs = { prefs: Record<string, DispatcherPref>; texts: Texts; defaults: Texts; choices: number[] };
 const CHOICES = [5, 10, 15, 30];
-const DEFAULT_PREF: DispatcherPref = { calls: true, remind: true, remindMin: 5, thanks: true };
+const DEFAULT_PREF: DispatcherPref = { calls: true, remind: true, remindMin: 5, thanks: true, copies: true };
 const KEY = ['dispatcher-prefs'];
 const errText = (e: any, fb: string) => e?.body?.error || e?.message || fb;
 
@@ -73,6 +74,9 @@ function Switches({ p, save, busy, withCalls, who }: { p: DispatcherPref; save: 
       </Row>
       <Row icon="🙏" title="Thank-you at the end of the shift" hint={p.thanks ? 'A thank-you text when the shift ends.' : 'No thank-you text.'}>
         <OnOff on={p.thanks} onChange={(v) => save({ thanks: v })} disabled={busy} label="Thank-you at the end of the shift" />
+      </Row>
+      <Row icon="💬" title="Get text replies during the shift" hint={(p.copies ?? true) ? 'When a driver or store texts us during your shift, you get a copy by text. Reply in the app.' : 'No text copies. You still see every message in the app.'}>
+        <OnOff on={p.copies ?? true} onChange={(v) => save({ copies: v })} disabled={busy} label="Get text replies during the shift" />
       </Row>
     </div>
   );
@@ -162,9 +166,9 @@ export function DispatcherTextsEditor() {
 }
 
 /** My Dispatch: "⚙️ My settings" — the dispatcher's own reminder / thank-you switches. */
-export function MyDispatchSettings() {
+export function MyDispatchSettings({ startOpen = false }: { startOpen?: boolean } = {}) { // Dec 22 client: startOpen on My Dispatch
   const qc = useQueryClient();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(startOpen);
   const [err, setErr] = useState<string | null>(null);
   const q = useQuery({ queryKey: ['dispatcher-prefs', 'mine'], queryFn: () => api<{ data: DispatcherPref | null }>('/api/dispatcher-prefs/mine').then((r) => r.data), retry: false, staleTime: 60_000 });
   const save = useMutation({
@@ -173,18 +177,19 @@ export function MyDispatchSettings() {
     onSuccess: (r) => { qc.setQueryData(['dispatcher-prefs', 'mine'], r.data); qc.invalidateQueries({ queryKey: KEY }); },
     onError: (e) => { setErr(errText(e, "Couldn't save.")); qc.invalidateQueries({ queryKey: ['dispatcher-prefs', 'mine'] }); },
   });
-  if (!q.data) return null; // not linked to a dispatcher (or still loading)
-  const p = q.data;
+  if (q.isLoading) return null;
+  const p = q.data ?? null; // null = not linked to a dispatcher: only "Send my emails to" (Dec 22 client)
   return (
     <div data-my-dispatch-settings>
       <button type="button" onClick={() => setOpen((v) => !v)} data-testid="my-dispatch-settings"
               className="haptic text-[13px] font-bold text-forest hover:underline">⚙️ My settings{open ? ' ▴' : ''}</button>
       {open && (
         <div className="mt-2 max-w-[520px] rounded-[12px] border border-line bg-paper px-3 py-2">
-          <Switches p={p} save={(patch) => save.mutate(patch)} busy={save.isPending} withCalls={false} who="you" />
-          <div className="text-[11.5px] text-muted pt-1 border-t border-line/60">
+          {p && <Switches p={p} save={(patch) => save.mutate(patch)} busy={save.isPending} withCalls={false} who="you" />}
+          {p && <div className="text-[11.5px] text-muted pt-1 border-t border-line/60">
             📞 Dispatch calls to you are <b>{p.calls ? 'on' : 'off'}</b>. Only the office can change this.
-          </div>
+          </div>}
+          <div className="pt-2"><MyNotifyEmailBox /></div>
           {err && <div className="text-[12px] text-clay font-bold pt-1">{err}</div>}
         </div>
       )}

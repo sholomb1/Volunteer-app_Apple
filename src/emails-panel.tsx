@@ -9,6 +9,7 @@ import { fmtTime } from './time-format';
 import { flyerNames } from './steady-calendar'; // Oct 28 client: one clear name per pickup on the flyer
 import { tidyPlaceName } from './pickup-label';
 import { uiConfirm } from './ui-dialogs';
+import { MyNotifyEmailBox } from './my-notify-email'; // Dec 22 client: "Send my emails to"
 
 type EmailRow = { kind: string; title: string; on: boolean; last: { at: string; count: number; sent: number } | null };
 type Person = { id: number; name: string; email: string };
@@ -32,9 +33,11 @@ export function EmailsPanel() {
           Email isn’t connected yet, so nothing actually goes out. Emails are saved and you can see them below.
         </p>
       )}
+      <MyNotifyEmailBox />{/* Dec 22 client: this login's own to-do / office emails */}
       <Compose />
       <Outbox />
       <Automatic emails={d?.emails ?? []} />
+      <AdminNewsletter />
     </div>
   );
 }
@@ -212,6 +215,58 @@ function Automatic({ emails }: { emails: EmailRow[] }) {
         </div>
       ))}
       {preview && <AutoPreview kind={preview} onClose={() => setPreview(null)} />}
+    </section>
+  );
+}
+
+// Nov 15 client: "a weekly admin newsletter by email" — pickups & food, drivers, dispatch & calls; Sunday 9 AM; a list I type.
+function AdminNewsletter() {
+  const qc = useQueryClient();
+  const q = useQuery({ queryKey: ['admin-newsletter'], queryFn: () => api<{ data: { on: boolean; emails: string[]; lastSent: string | null; preview: { subject: string; html: string } } }>('/api/admin-newsletter') });
+  const d = q.data?.data;
+  const [text, setText] = useState<string | null>(null);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [show, setShow] = useState(false);
+  const typed = text ?? (d?.emails ?? []).join('\n');
+  const save = useMutation({
+    mutationFn: (b: { on?: boolean; emails?: string }) => api<{ data: { on: boolean; emails: string[] } }>('/api/admin-newsletter', { method: 'PUT', body: JSON.stringify(b) }),
+    onSuccess: (r) => { setText(null); setMsg(`Saved. ${r.data.emails.length} address${r.data.emails.length === 1 ? '' : 'es'}.`); qc.invalidateQueries({ queryKey: ['admin-newsletter'] }); },
+    onError: (e: any) => setMsg(e?.body?.error ?? "Couldn't save."),
+  });
+  const sendNow = useMutation({
+    mutationFn: () => api<{ data: { sent: number; held: number; failed: number } }>('/api/admin-newsletter/send-now', { method: 'POST', body: '{}' }),
+    onSuccess: (r) => { setMsg(r.data.sent ? `Sent to ${r.data.sent}.${r.data.failed ? ` ${r.data.failed} failed.` : ''}` : r.data.held ? 'Saved, not sent: email isn’t connected on this site.' : 'It didn’t go out. Try again.'); qc.invalidateQueries({ queryKey: ['email-outbox'] }); },
+    onError: (e: any) => setMsg(e?.body?.error ?? "Couldn't send."),
+  });
+  if (!d) return null;
+  const changed = text != null && text.trim() !== d.emails.join('\n');
+  return (
+    <section className="rounded-[14px] border border-line bg-paper p-4 space-y-3" data-admin-newsletter>
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="font-display font-semibold text-[17px] text-ink">Weekly admin newsletter</h2>
+          <p className="text-[12.5px] text-muted mt-0.5">Every Motzei Shabbos, 1 hour after Shabbos ends: last week next to the week before. Pickups &amp; food, drivers (top, new, went quiet, rewards), and dispatch &amp; calls (missed calls, shifts nobody signed in for).</p>
+        </div>
+        <button type="button" role="switch" aria-checked={d.on} onClick={() => save.mutate({ on: !d.on, ...(changed ? { emails: typed } : {}) })}
+                className={cx('shrink-0 px-3 py-1.5 rounded-full text-[12.5px] font-bold border haptic', d.on ? 'bg-forest text-paper border-forest' : 'bg-paper text-muted border-line')}>
+          {d.on ? 'On' : 'Off'}
+        </button>
+      </div>
+      <label className="block">
+        <span className="text-[12.5px] font-bold text-ink">Send to (one email per line)</span>
+        <textarea value={typed} onChange={(e) => setText(e.target.value)} rows={3} placeholder="name@example.com"
+                  className="mt-1 w-full rounded-[10px] border border-line bg-cream/40 px-3 py-2 text-[14px] focus:outline-none focus:border-forest" />
+      </label>
+      <div className="flex flex-wrap items-center gap-2">
+        {changed && <Button onClick={() => save.mutate({ emails: typed })} disabled={save.isPending}>Save</Button>}
+        <button type="button" onClick={() => setShow(true)} className="text-[13px] font-bold text-forest hover:underline">See this week’s</button>
+        <button type="button" disabled={sendNow.isPending || changed || d.emails.length === 0}
+                onClick={() => { void uiConfirm(`Send this week's newsletter now to ${d.emails.length} address${d.emails.length === 1 ? '' : 'es'}?`, { okLabel: 'Send now', cancelLabel: 'Go back' }).then((ok) => { if (ok) sendNow.mutate(); }); }}
+                className="text-[13px] font-bold text-forest hover:underline disabled:opacity-40 disabled:no-underline">{sendNow.isPending ? 'Sending…' : 'Send now'}</button>
+        {d.lastSent && <span className="text-[12px] text-muted">Last sent automatically {d.lastSent}</span>}
+      </div>
+      {msg && <p className="text-[12.5px] text-ink">{msg}</p>}
+      {show && <HtmlModal title={d.preview.subject} note={`Goes to ${d.emails.length || 'nobody yet'}${d.emails.length ? ` address${d.emails.length === 1 ? '' : 'es'}` : ''}.`} html={d.preview.html} onClose={() => setShow(false)} />}
     </section>
   );
 }

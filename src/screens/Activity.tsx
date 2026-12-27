@@ -53,7 +53,7 @@ export function Activity({ user }: { user: AuthUser }) {
                     sub={scope === 'month' ? 'this month' : 'all time'}      icon={<Truck size={18} />} />
             <Metric tone="sky"   value={Math.round((Number(stats.miles) || 0) * 10) / 10} label="Miles"
                     sub="driven"                                               icon={<Route size={18} />} />
-            <Metric tone="clay"  value={Number(stats.stores) || 0}                   label="Stores"
+            <Metric tone="clay"  value={Number(stats.stores) || 0}                   label="Places"
                     sub="picked up from"                                       icon={<Store size={18} />} />
             {/* Nov 3 Yakov: Hours tile removed. */}
           </div>

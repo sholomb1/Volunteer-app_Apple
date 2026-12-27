@@ -48,6 +48,13 @@ async function ksh<T>(secret: string, path: string, init: RequestInit = {}): Pro
   return json as T;
 }
 
+/** Dec 24: the server's words for a PIN problem ("Wrong PIN.", "Too many wrong PINs. Please wait 5 minutes and try again."). */
+export function pinErrorText(e: any, wrongStatus: number, fallback: string): string {
+  const m = e?.body?.message;
+  if (typeof m === 'string' && m.trim()) return m.trim();
+  return e?.status === wrongStatus ? 'Wrong PIN.' : (e?.message || fallback);
+}
+
 export type KioskStore = {
   supplierId: number;
   supplierName: string;
@@ -116,45 +123,137 @@ export type KioskLabel = {
 };
 
 // Quick drop-off: who typed the code (or scanned the tag). unitNumber: Oct 30 client ("Hi Moshe K. #20").
+/** Dec 24 client: kiosk Admin → Food on the way (taken, not signed in at the kiosk yet). */
+export type KioskOnTheWay = {
+  pickupInstanceId: number; placeName: string; timeText: string; day: 'today' | 'yesterday'; statusText: string;
+  drivers: { volunteerId: number; fullName: string; statusText: string }[];
+};
+
+/** Dec 24 client (mockup C): idle Driver screen "On the way to the center" (public: no ids / phones / full last names). */
+export type KioskOnTheWayPublic = { placeName: string; driverLabel: string; acceptedAtText: string; sortAt: number };
+
+/** Dec 24 client: one of today's pickups that still needs a driver (kiosk "Pickups needed"). */
+export type KioskOpenPickup = {
+  pickupInstanceId: number; placeName: string; town?: string | null; timeText?: string | null;
+  driversNeeded: number; driversOn: number; kind?: string | null;
+  openNow?: boolean; opensAtText?: string; // not open to drivers yet → "opens at 2:00 PM"
+};
+
 export type QuickLookupData = {
   needsPick?: boolean; candidates?: { volunteerId: number; name: string }[];
   volunteerId: number; name: string; firstName: string; unitNumber?: number | null;
-  pickups: { pickupId: number; supplierId: number | null; label: string; date: string; time: string | null; caterer?: string | null }[]; // Nov 6 client: + caterer
+  pickups: { pickupId: number | null; supplierId: number | null; label: string; date: string; time: string | null; caterer?: string | null; dropOff?: boolean }[]; // Dec 23 client: + drop-off stores (pickupId null) // Nov 6 client: + caterer
   allSuppliers: { supplierId: number; supplierName: string; city: string }[];
   center?: CenterCard | null; // Nov 4 Yakov: center help card (null = not a center helper)
+  lastDropoff?: { at: string; stores: string[] } | null; // Dec 24: this driver's last drop-off (any tablet); missing on an older API
 };
 
 // Nov 4 Yakov: center help punch in / out on the quick kiosk (center-help-card.tsx).
 export type CenterCard = {
   onList: boolean;
+  helper?: boolean;     // Dec 24: a real center helper (missing on an older API)
+  shiftToday?: boolean; // Dec 24: signed up on a center help shift today
   open: { inAt: string; groupSize: number; shiftEndsAt: string | null } | null;
   shifts: { startsAt: string; endsAt: string; task: string; today: boolean }[];
   recent: { inAt: string; outAt: string | null; minutes: number; groupSize: number; noPunchOut: boolean; fixed: boolean }[];
 };
 
+// Dec 23 client (kiosk #12): Pantry Stock on the kiosk (same data as Admin -> Pantry Stock).
+export type KioskPantry = {
+  items: { key: string; needed: boolean; qty: string }[];
+  note: string; updatedAt: string | null; updatedBy: string | null;
+  labels: { key: string; label: string }[];
+};
+
 export const kiosk = {
+  // Dec 23 client (kiosk #12): side menu forms. New Volunteer -> the office's New sign-ups; New Store -> Suppliers, waiting for approval.
+  newVolunteer: (secret: string, body: { name: string; phone: string }) =>
+    ksh<{ data: { ok: true; alreadySignedUp: boolean } }>(secret, '/new-volunteer', { method: 'POST', body: JSON.stringify(body) }),
+  newStore: (secret: string, body: { storeName: string; contactName: string; phone: string; address: string }) =>
+    ksh<{ data: { ok: true } }>(secret, '/new-store', { method: 'POST', body: JSON.stringify(body) }),
+  // Dec 26 owner ("kiosk vol signup shjould be full reg and store"): the website's full sign-up forms. Same body as
+  // /api/public/vol-registration and /api/public/sup-registration; the server passes it on to them (marked "from the kiosk").
+  newVolunteerFull: (secret: string, body: Record<string, any>) =>
+    ksh<{ data: { ok: true; alreadySignedUp: boolean } }>(secret, '/new-volunteer', { method: 'POST', body: JSON.stringify({ ...body, full: true }) }),
+  newStoreFull: (secret: string, body: Record<string, any>) =>
+    ksh<{ data: { ok: true } }>(secret, '/new-store', { method: 'POST', body: JSON.stringify({ ...body, full: true }) }),
+  // Pantry Stock: the kiosk Admin PIN is checked by the server on both calls (wrong PIN = 403).
+  pantryOpen: (secret: string, pin: string) =>
+    ksh<{ data: KioskPantry }>(secret, '/pantry/open', { method: 'POST', body: JSON.stringify({ pin }) }),
+  pantrySave: (secret: string, body: { pin: string; items: KioskPantry['items']; note: string }) =>
+    ksh<{ data: { ok: true } }>(secret, '/pantry/save', { method: 'POST', body: JSON.stringify(body) }),
   // Nov 4 Yakov: center help punch in / punch out.
-  centerPunch: (secret: string, body: { volunteerId: number; action: 'in' | 'out'; groupSize?: number }) =>
+  // Dec 24 client: unscheduled = "You don't have a shift today. Would you like to sign in?" → Yes (Help in the Center).
+  // Dec 24 client: + clientRequestId / clientAt (offline outbox: saved once, dated from the tablet).
+  centerPunch: (secret: string, body: { volunteerId: number; action: 'in' | 'out'; groupSize?: number; unscheduled?: boolean; clientRequestId?: string; clientAt?: string }) =>
     ksh<{ data: { did: 'in' | 'out' | 'already-in' | 'not-in'; at: string | null; minutes?: number; groupSize?: number; center: CenterCard | null } }>(
       secret, '/center/punch', { method: 'POST', body: JSON.stringify(body) }),
   // Oct 6 client: quick drop-off (code → stores → item count → labels).
   // Oct 30 client: "📷 Scan my name tag" on the quick kiosk — same reply as quickLookup.
-  quickLookupQr: (secret: string, qrToken: string) =>
-    ksh<{ data: QuickLookupData }>(secret, '/quick/lookup-qr', { method: 'POST', body: JSON.stringify({ qrToken }) }),
-  quickLookup: (secret: string, body: { code: string; resolveVolunteerId?: number }) =>
+  // Dec 24 client: forCenter = signed in from Help in the Center → the center card for anyone (not only helpers).
+  quickLookupQr: (secret: string, qrToken: string, forCenter?: boolean) =>
+    ksh<{ data: QuickLookupData }>(secret, '/quick/lookup-qr', { method: 'POST', body: JSON.stringify(forCenter ? { qrToken, forCenter: true } : { qrToken }) }),
+  quickLookup: (secret: string, body: { code: string; resolveVolunteerId?: number; forCenter?: boolean }) =>
     ksh<{ data: QuickLookupData }>(secret, '/quick/lookup', { method: 'POST', body: JSON.stringify(body) }),
+  // Dec 24 client: "Pickups needed" on the kiosk menu — today's pickups that still need a driver (no sign-in),
+  // and Accept (same sign-in fields as quick/lookup / lookup-qr). Replies may come bare or inside { data }.
+  openPickups: async (secret: string): Promise<KioskOpenPickup[]> => {
+    const r = await ksh<any>(secret, '/quick/open-pickups');
+    return (r?.data?.pickups ?? r?.data?.items ?? r?.items ?? []) as KioskOpenPickup[];
+  },
+  onTheWayPublic: async (secret: string): Promise<KioskOnTheWayPublic[]> => {
+    const r = await ksh<any>(secret, '/quick/on-the-way-public');
+    return (r?.data?.onTheWay ?? []) as KioskOnTheWayPublic[];
+  },
+  // Dec 24 client: a pickup not open to drivers yet answers needsConfirm ("This pickup is for today, 6:00 PM. Are you
+  // sure …?"); the same call again with confirmEarly: true takes it.
+  acceptPickup: async (secret: string, body: { pickupInstanceId: number; code?: string; resolveVolunteerId?: number; qrToken?: string; confirmEarly?: boolean }): Promise<
+    { ok: boolean; message: string; needsPick?: false; needsConfirm?: boolean } | { needsPick: true; candidates: { volunteerId: number; name: string }[] }> => {
+    const r = await ksh<any>(secret, '/quick/accept-pickup', { method: 'POST', body: JSON.stringify(body) });
+    const d = r?.data ?? r;
+    if (d?.needsPick) return { needsPick: true, candidates: d.candidates ?? [] };
+    return { ok: !!d?.ok, message: String(d?.message ?? ''), needsConfirm: d?.needsConfirm === true || d?.outcome === 'needs_confirm' };
+  },
+  // Dec 24 client (owner): Admin → Food on the way (the Admin PIN goes in the x-kiosk-pin header; memory only).
+  onTheWay: async (secret: string, pin: string): Promise<KioskOnTheWay[]> => {
+    const r = await ksh<any>(secret, '/quick/on-the-way', { headers: { 'x-kiosk-pin': pin } });
+    return (r?.data?.pickups ?? []) as KioskOnTheWay[];
+  },
+  markDroppedOff: async (secret: string, pin: string, pickupInstanceId: number, volunteerId: number): Promise<{ ok: boolean; message: string }> => {
+    try {
+      const r = await ksh<any>(secret, `/quick/on-the-way/${pickupInstanceId}/dropped-off`, {
+        method: 'POST', headers: { 'x-kiosk-pin': pin }, body: JSON.stringify({ volunteerId }),
+      });
+      const d = r?.data ?? r;
+      return { ok: !!d?.ok, message: String(d?.message ?? '') };
+    } catch (e: any) {
+      const m = e?.body?.data?.message; // some answers are 4xx with data.message
+      if (e?.status !== 403 && typeof m === 'string' && m) return { ok: false, message: m };
+      throw e;
+    }
+  },
   quickStores: (secret: string) =>
-    ksh<{ data: { supplierId: number; supplierName: string; city: string }[] }>(secret, '/quick/stores'),
+    ksh<{ data: { supplierId: number; supplierName: string; city: string; steadyNames?: string[] }[] }>(secret, '/quick/stores'),
   quickFinish: (secret: string, body: {
     volunteerId: number | null; guestName?: string; guestPhone?: string; printLabels: boolean; note?: string;
     clientRequestId?: string; // Oct 9 client: same id on retry = saved once
+    clientAt?: string;        // Dec 24 client: saved offline on the tablet at this time, sent later
     // Oct 30 client (new kiosk): one item per food line; container + kind (no kind = "Not sure").
     items: { pickupId: number | null; supplierId: number | null; otherName: string | null; count: number;
              container?: string | null; kind?: string | null }[];
   }) => ksh<{ data: { dropoffId: number; name: string; labels: KioskLabel[] } }>(
       secret, '/quick/finish', { method: 'POST', body: JSON.stringify(body) }),
+  // Nov 18 Yakov: a guest finishing at the kiosk: "Want to join? Text me a sign-up link."
+  joinLink: (secret: string, body: { dropoffId: number; phone: string }) =>
+    ksh<{ data: { ok: true; repeated?: boolean } }>(secret, '/quick/join-link', { method: 'POST', body: JSON.stringify(body) }),
   // Oct 30 client: "Any feedback, or any problem we should know about?" → the office (text + bell + problem reports).
-  feedback: (secret: string, body: { dropoffId?: number | null; volunteerId?: number | null; name?: string | null; text: string }) =>
+  // Dec 26 owner ("feedback should ask nuber if no vol ask full name and num"): from the side menu (nobody signed in) it sends
+  // the volunteer number (unitNumber), or for someone who isn't a volunteer their full name + phone (reporterName / reporterPhone).
+  feedback: (secret: string, body: { dropoffId?: number | null; volunteerId?: number | null; name?: string | null; text: string;
+                                     unitNumber?: number | null; reporterName?: string | null; reporterPhone?: string | null;
+                                     // Dec 26 owner ("feedback use last 4 of phone likew all sign in"): the sign-in's 4 digits; two people
+                                     // share them → throws status 409, body { error: 'needs_pick', candidates } → resend with pickVolunteerId.
+                                     code?: string | null; pickVolunteerId?: number | null }) =>
     ksh<{ data: { ok: true; id?: number; repeated?: boolean } }>(secret, '/feedback', { method: 'POST', body: JSON.stringify(body) }),
   // Oct 31 client: label print log — what the kiosk sent to the printer and the answer (office: Kiosk Activity).
   printLog: (secret: string, body: {

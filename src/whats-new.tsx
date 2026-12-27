@@ -41,6 +41,1110 @@ type Release = { liveAt: string | null; title: string; items: Item[] };
 // Newest first. liveAt = when it reached the live site (New York time).
 const RELEASES_SRC: Release[] = [
   {
+    liveAt: null,
+    title: 'Bug fixes: pickup form, kiosk Feedback, door app, office texts',
+    items: [
+      ['Office', 'New pickup: "Send to" a group now texts only that group.', 'It used to text the usual list whatever group you picked.', 'fix'],
+      ['Office', 'New pickup with 2 or more drivers picked: all of them are on the pickup before the text goes out.', 'Before, the text could offer spots you had already filled.', 'fix'],
+      ['Office', 'The "Text drivers now" box always shows on a new pickup.', null, 'fix'],
+      ['Office', 'Edit pickup: changing drivers only changes those drivers.', 'Adding a second driver used to do nothing, and changing the first one could take the others off. Swapping a driver no longer texts the pickup to everyone.', 'fix'],
+      ['Office', 'Edit pickup: saving without changing the time or drivers no longer tells drivers and the store "Pickup updated".', null, 'fix'],
+      ['Office', 'Edit pickup: typing a new name in Store / Hall unlinks the old store.', null, 'fix'],
+      ['Office', 'Our own pickup texts to the office line no longer show up as "New text" alerts.', null, 'fix'],
+      ['Office', 'Drop-offs list and Excel: the Unit # column is filled in.', null, 'fix'],
+      ['Texts', 'Replies to kiosk feedback start with the person\'s first name (were "Hi Kiosk:,").', null, 'fix'],
+      ['Kiosk', 'Feedback: after typing the 4 digits or a name, the kiosk waits 3 minutes before going back to the start.', null, 'fix'],
+      ['Drivers', 'Door in the app: the reply says "Tap Open door again" (it said to text).', null, 'fix'],
+    ],
+  },
+  { title: "Unticking \"Text drivers now\" works again", liveAt: '2026-12-26T23:52', items: [
+    ['Office', 'New pickup: when you untick "Text drivers now", drivers are not texted. Since Dec 25 they were still texted about a minute later.', null, 'fix'],
+  ] },
+  {
+    liveAt: '2026-12-26T20:25',
+    title: 'Kiosk Feedback asks for the last 4 digits of the phone',
+    items: [
+      ['Kiosk', 'Feedback on the kiosk asks for the last 4 digits of your phone, like driver sign-in.', 'Instead of the volunteer number. If two people share those 4 digits, it asks "Which one are you?" with their names. Someone who isn\'t a volunteer still taps "I\'m not a volunteer" and types their full name and phone.', 'change'],
+    ],
+  },
+  {
+    liveAt: '2026-12-26T20:13',
+    title: 'No door by text after the kiosk drop-off; address instead of "Home pickup"',
+    items: [
+      ['Drivers', 'After a driver drops a pickup off at the kiosk, their "door" text no longer opens the door for it.', 'They get: "You already dropped off this pickup at the kiosk, so the door can\u2019t open by text. Please ring the bell." The same for the app button, also within the 5 minutes.', 'change'],
+      ['Drivers', 'A pickup from a house shows its address instead of "Home pickup".', 'In the driver app, a pickup with no store and no contact name now shows the street address as its name.', 'change'],
+    ],
+  },
+  {
+    liveAt: '2026-12-26T20:06',
+    title: 'Door by text: opens twice; reply says pull and push',
+    items: [
+      ['Texts', 'The "door" reply now says "pull and push it right away".', null, 'change'],
+      ['Drivers', 'A "door" text or the app button now opens the door twice, about 4 seconds apart.', 'In case the door misses the first one, and so it stays open a little longer. Drivers aren\'t told; they get one reply. The office still gets one alert and the log shows one open. The admin button still opens once.', 'change'],
+    ],
+  },
+  {
+    liveAt: '2026-12-26T19:57',
+    title: 'Door text reply says pull or push',
+    items: [
+      ['Texts', 'The "door" reply now says "pull or push it right away".', 'Reply: "The door is open now \u2014 pull or push it right away. It locks again in a few seconds. Didn\u2019t make it? Text door again within 5 minutes."', 'change'],
+    ],
+  },
+  {
+    liveAt: '2026-12-26T19:39',
+    title: 'Kiosk: full volunteer and store sign-up; Feedback asks who you are',
+    items: [
+      ['Kiosk', 'New Volunteer on the kiosk is now the full volunteer sign-up form.', 'The same questions as the website. It comes to the office as a new sign-up, like one from the website, marked "signed up at the kiosk".', 'change'],
+      ['Kiosk', 'New Store on the kiosk is now the full store sign-up form.', 'The same form as the website\'s store sign-up. The office checks the store before it is used.', 'change'],
+      ['Kiosk', 'Feedback asks for the volunteer number, or full name and phone.', 'Feedback from the kiosk menu asks "Your volunteer number (unit #)". Someone who isn\'t a volunteer taps "I\'m not a volunteer" and types their full name and phone. The office sees who sent it.', 'change'],
+    ],
+  },
+  {
+    liveAt: '2026-12-26T18:57',
+    title: 'Door by text: a second try within 5 minutes; clearer reply',
+    items: [
+      ['Drivers', 'A driver whose "door" text was missed can text door again within 5 minutes.', 'Drivers set to open once per pickup were told "You already opened the door" right after a first try they missed. Now another "door" text (or the app button) works for 5 minutes after the first open.', 'fix'],
+      ['Texts', 'The "door" reply now says: the door is open now, push it right away.', 'Reply: "The door is open now \u2014 push it right away. It locks again in a few seconds. Didn\u2019t make it? Text door again within 5 minutes."', 'change'],
+    ],
+  },
+  {
+    liveAt: '2026-12-25T11:38',
+    title: 'Simpler New pickup form; Pickups in the same order as the Live Board; hide automatic texts in a conversation',
+    items: [
+      ['Office', 'New pickup: "Store" and "Store / Hall name" are now one box.', 'Pick a saved store, or just type a name (a wedding, a hall, a family). The typed name is what drivers see. "+ Add new store" is still at the top of the list. The contact name and phone still fill in from the store, and you can change them for this pickup without changing the store.', 'change'],
+      ['Office', 'New pickup: "Text drivers now" starts ticked.', 'New pickups go out to drivers right away unless you untick it. Editing a pickup does not text anyone.', 'change'],
+      ['Office', 'New pickup: Small pickup and drivers needed are tap buttons.', 'Under Pickup details: tap "Small pickup", and tap 1, 2, 3 or 4+ drivers. Hover over Small pickup to see what counts as small.', 'change'],
+      ['Office', 'New pickup: driver notes and office notes side by side.', '"For the driver" (drivers see it) and "Office only" (never sent) sit next to each other. The explanations are now inside the boxes as grey hint text.', 'change'],
+      ['Office', 'New pickup: the "Test pickup" box is gone.', null, 'change'],
+      ['Office', 'Pickups list goes earliest first, the same as the Live Board.', 'The dispatcher Pickups list (last 48 hours) showed the newest at the top. Now the earliest time is at the top.', 'change'],
+      ['Texts', 'A person\'s conversation hides automatic texts; tick "Show automated messages" to see them.', 'Messaging â†’ Driver messages â†’ a person. Pickup texts, reminders, thank-yous and auto replies are hidden, so you see what they wrote and what staff wrote. Tick the box at the top to show everything.', 'new'],
+    ],
+  },
+  {
+    liveAt: '2026-12-26T18:51',
+    title: 'Kiosk: pickups needed + drivers on the way on the home screen; take a pickup early; new picture',
+    items: [
+      ['Kiosk', 'Pickups that aren’t open yet can be taken at the kiosk too: after signing in it asks “This pickup is for today at 7:30 PM. Are you sure you want to accept it?” (Yes / No).', 'Dec 24 client: “just like the texting”. Open pickups take no extra step. Also fixed: the tap on Accept could type a 0 into the code.', 'new'],
+      ['Kiosk', 'The home screen pickup lists use slightly smaller text so more of each store name fits.', 'Dec 24 client: “make it a little smaller”.', 'change'],
+      ['Kiosk', 'The kiosk home screen now shows, under the keypad, “Pickups needed today” (tap “Take it” to sign in and accept) and “On the way to the center” (e.g. “Moshe A. #42 · Hive Market · took it 3:40 PM”).', 'Dec 24 client. A driver leaves the On the way list as soon as they sign in at the kiosk, or 2 hours after they took it. When both lists are empty the section hides and the keypad is full size again. Times always show AM/PM; no phones or full last names on this screen.', 'new'],
+      ['Kiosk', 'Help in the Center now shows a picture of a volunteer carrying a box of food instead of the broom.', 'Dec 24 Yakov Taub: “replace the broom with an image of a volunteer carrying a box of food”.', 'change'],
+    ],
+  },
+  {
+    liveAt: '2026-12-25T00:00',
+    title: 'Door works again for drivers (text, WhatsApp, app); pickup codes on every card; driver side menu; Needs review buttons',
+    items: [
+      ['Office', 'Every pickup card shows its code. After a driver takes it, it says â€œCode 894â€ (it used to disappear), and steady pickups now get a code too. If someone calls about a pickup, the dispatcher can find it by the code.', 'Dec 24 Yakov Taub: â€œAdd the Pickup code... in case someone call in about a issue.â€ A steady code canâ€™t be used to take the pickup by text.', 'new'],
+      ['Drivers', 'A steady driverâ€™s reminder text has a new line â€œPickup code: 1234â€ (the app reminder adds â€œ(code 1234)â€). They can reply â€œ1234 DONEâ€ like other pickups.', 'Dec 24 client: â€œgo and do both.â€', 'new'],
+      ['Drivers', 'Drivers can open the door again by texting â€œdoorâ€ or with the Open door button in the driver app. Since Dec 23 it failed for every driver (a typo in the pickup-time check), and the text went to the office inbox.', 'Dec 24 client: #46 texted â€œDoorâ€ after his pickup and nothing happened. Checked by replaying his text; a test now catches this.', 'fix'],
+      ['Drivers', 'Texting “door” (or the door code) on WhatsApp now opens the door too. Before, only a regular text worked; on WhatsApp nothing happened.', 'Dec 24 client: “Door text didn’t work.” Same rules as a text; the answer comes back on WhatsApp. A door code sent on WhatsApp no longer shows in the office inbox.', 'fix'],
+      ['Drivers', 'If a "door" text can’t be checked (a server problem), the driver now gets “The door can’t open right now. Please ring the bell.” and it shows in the Front door log, instead of the text going quietly to the office inbox.', 'Dec 24: #46 texted “Door” after a pickup and nothing happened.', 'fix'],
+      ['Office', 'Needs review pickups have two buttons: “✓ Was picked up” and “✗ Was missed”. One tap closes it (same as Close out), and it leaves Needs attention.', 'Dec 24 client. No texts are sent. Was missed shows as “Other — from Needs review”.', 'new'],
+      ['Stores', 'A store login not linked to a store yet shows “Your login isn’t connected to your store yet. Please call the office.” with a Call the office button (it was an empty screen).', 'Dec 24 client.', 'fix'],
+      ['Drivers', 'Announcements, Member directory and Send feedback moved from the Home page into the side menu (☰). New announcements show a red number there and a red dot on the menu button.', 'Dec 24 Yakov Taub: “add this on the side to keep the main page cleaner”. Send feedback in the menu now opens the in-app feedback form (it went straight to the office before too).', 'change'],
+    ],
+  },
+  {
+    liveAt: '2026-12-24T10:21',
+    title: 'Kiosk menu on the right, Pickups needed, grouped alerts, bug + speed fixes',
+    items: [
+      ['Office', 'Pickups (Today, Calendar, History, Needs attention) now use the same 4-part card as the Live Board: When · Pickup · Driver · Buttons, with the same color bar (green covered, red needs attention, orange confirm today).', 'Dec 24 client: the same 4-section card everywhere.', 'change'],
+      ['Office', 'Pickups nobody marked done now say “Needs review” instead of “Cancelled”, and those closed cards no longer offer Need more drivers, Remind drivers or Cancel pickup.', 'Dec 24 bug fix.', 'fix'],
+      ['Office', 'Office screens open faster: badges, alerts and statuses load together in one quick request (8 calls on open instead of about 26), and new alerts pop up right away.', 'Dec 24 speed work.', 'change'],
+      ['Office', 'Live Board list, driver list and “Who got the text” load quicker. Send text, Dispatcher group send, Approve sign-up and Ask “dropped off?” answer right away; texts finish in the background and you get an alert if one doesn’t go out.', 'Dec 24 speed work.', 'change'],
+      ['Drivers', 'The driver app is lighter: it checks for new pickups and messages less often, stops checking while the phone is closed, catches up right away when opened, and downloads less.', 'Dec 24 speed work.', 'change'],
+      ['Kiosk', 'Kiosk keeps working when Wi-Fi drops: a drop-off or center sign-in/out is saved on the tablet and sent by itself when the internet is back (“Sent ✓”). Signing in with a code needs the internet (“Please write your name on the sheet”).', 'Dec 24.', 'new'],
+      ['Kiosk', 'One Admin: Start over, Refresh and Exit kiosk moved into Admin; “?” is now just help.', 'Dec 24.', 'change'],
+      ['Kiosk', 'On the tall screen, an error message no longer pushes the bottom row of keys off the screen.', 'Dec 24.', 'fix'],
+      ['Kiosk', 'The side menu is now on the right. “Help & Center” is now “Help in the Center”, and Pantry Stock is inside a new Admin button (Admin PIN).', 'Dec 24 owner request. The small gear corner is merged into Admin.', 'change'],
+      ['Kiosk', 'New “Pickups needed” button: today’s pickups that still need a driver. Tap one, type your 4 digits or scan your name tag, and it’s yours. You get the usual details text.', 'Dec 24. Family deliveries show only “Delivery to a family” and the town. Same rules as texting YES.', 'new'],
+      ['Kiosk', 'Code keys never drop or double a digit: every tap counts once, and a finger sliding across keys types nothing.', 'Dec 24: drivers said the kiosk often caught only 3 of their 4 digits.', 'fix'],
+      ['Kiosk', 'New food kind: Produce. Labels print PRODUCE.', 'Dec 24.', 'new'],
+      ['Kiosk', 'Help in the Center: someone without a shift today is asked “You don’t have a shift today. Would you like to sign in?” After signing in: “Remember to sign out.” Signing out shows a warm thank-you with how long they helped.', 'Dec 24.', 'change'],
+      ['Kiosk', 'The Center help button on the drop-off screen shows only for people on the center help schedule, so drivers can’t sign in for center help by mistake.', 'Dec 24: 15 random center sign-ins in 2 weeks.', 'fix'],
+      ['Kiosk', 'Admin → Food on the way: pickups a driver took but didn’t sign in yet; tap Dropped off for a driver who forgot.', 'Dec 24.', 'new'],
+      ['Kiosk', 'The “?” help explains every menu button.', 'Dec 24.', 'change'],
+      ['Drivers', 'Pickups → Open: choose “Soonest first” or “Closest first”. Closest first uses your phone’s location (only if you allow it) and shows miles on each pickup.', 'Dec 24.', 'new'],
+      ['Drivers', 'Home pickups now say “Call donor” and “Office posted it” instead of “Supplier” and “Call store”.', 'Dec 24.', 'fix'],
+      ['Texts', 'STOP works in any form (also סטאפ, ST0P), “857info” without a space works, a plain YES with 2 waiting asks “Which one?”, “Ok” after an office text goes to the office, and “#707” in a sentence is no longer saved as an apartment.', 'Dec 24 text bug check.', 'fix'],
+      ['Office', 'Alerts are grouped: repeats about the same pickup or person on the same day show as one row with a count (tap to see them all). “Needs a driver” and “No driver yet” are one row. Pop-ups still come for each new alert.', 'Dec 24 owner request. Nothing clears by itself.', 'new'],
+      ['Office', 'Kiosk feedback now shows on the bell as “📝 Kiosk feedback: …”. Tap it to open that note.', 'Dec 24.', 'new'],
+      ['Office', 'Store profile: “Other numbers” keeps every number we got for a store and where it came from, with Call and remove.', 'Dec 24. The main number still fills only when empty.', 'new'],
+      ['Office', 'One “Take driver off” button asks why. “Dismiss” is now “Cancel pickup” everywhere. Screens say Stores, To-Do and Feedback. Change password sits next to Sign out.', 'Dec 24.', 'change'],
+      ['Office', 'Regular drivers are no longer put back on a pickup someone else took, and “Only needs 1” is respected. Release driver only touches drivers still on it. Two people assigning at once get “already full” instead of an error.', 'Dec 24: Dec 3 deliveries had 2 drivers on a 1-driver pickup.', 'fix'],
+      ['Kiosk', 'A kiosk sign-in always goes to today’s pickup, never tomorrow’s.', 'Dec 24.', 'fix'],
+      ['Office', 'The same pickup can’t be blasted again within 2 minutes; the Call button shows “Calling…” right away and ignores extra taps; Text driver sends only after you type.', 'Dec 24.', 'fix'],
+      ['Office', 'Driver messages opens much faster, and the office phone screens open right away.', 'Dec 24 speed work.', 'change'],
+      ['Office', 'Office alerts no longer say “his” (e.g. “the dispatch shift started 15 min ago”). Steady Save saves once and says “Saved. Next pickup: …”.', 'Dec 24.', 'change'],
+      ['Office', 'Safety: only an admin can give admin access; a wrong current password no longer signs you out; blocked drivers can’t take pickups in the app; store logins can’t see driver phones; the public food form has a daily limit.', 'Dec 24 security check.', 'fix'],
+      ['Office', 'Pickup page: no internal pickup number; “Text code” everywhere; saves show “Saved” or the error; Cancel pickup says “You can Un-cancel later.”', 'Dec 24.', 'fix'],
+    ],
+  },
+  {
+    liveAt: '2026-12-24T01:46',
+    title: 'Bug fixes: kiosk drop-offs, double sends, WhatsApp log',
+    items: [
+      ['Office', 'The “leaves the drivers’ list” alert for a pickup that needs 2 drivers now starts with “has a driver, still needs 1 more”, so phones don’t cut it off.', 'Dec 24.', 'change'],
+      ['Kiosk', 'A driver with 2 or more pickups who leaves one out now sees “You didn’t pick <store>. Did you bring food from there too?” with Go back or Save anyway.', 'Dec 24: David Silber left Glatt Geshmak unticked on Dec 18.', 'new'],
+      ['Kiosk', '“You already dropped off at … at …” now works on every tablet (the server remembers today’s drop-off).', 'Dec 24.', 'fix'],
+      ['Kiosk', 'After 5 wrong Admin PINs the kiosk waits 5 minutes (“Too many wrong PINs”).', 'Dec 24.', 'fix'],
+      ['Kiosk', 'Sending the same New Store twice within 3 minutes saves it once; the kiosk store search never shows a family’s name or street.', 'Dec 24.', 'fix'],
+      ['Drivers', 'Steady reminders: a server restart can’t send the same reminder twice; a driver who chose App notification gets it even with texts turned off.', 'Dec 24.', 'fix'],
+      ['Office', 'After “End my dispatching”, that dispatcher stops getting door texts and incoming-text copies.', 'Dec 24.', 'fix'],
+      ['Office', 'Pickup “keep offering” time, run “by” times, new-pickup time, center help shifts, dispatcher shifts and call-forward plans now use New York time on every phone.', 'Dec 24.', 'fix'],
+      ['Kiosk', 'A drop-off no longer closes another driver’s pickup from the day before. The kiosk picks the driver’s own pickup first, then one from today, otherwise it makes a new one.', 'Dec 24: Moshe Lax’s extra trays from Stamford Yeshiva were put on Yisroel Y. Lieff’s pickup from the day before.', 'fix'],
+      ['Kiosk', 'A driver with nothing waiting now sees “No pickups waiting for you right now. Search for the store below.” (or “You already dropped off at …”) instead of an empty screen.', 'Dec 24: drivers saw an empty list 19 times in 3 days and some did their drop-off again.', 'fix'],
+      ['Kiosk', 'Saving the same drop-off again within 3 minutes now asks first, so it isn’t recorded twice.', 'Dec 24: one drop-off was saved 3 times (9 labels).', 'fix'],
+      ['Kiosk', 'A fast double tap on Send (New Volunteer, New Store, Pantry Stock, Feedback) now sends once.', 'Dec 24.', 'fix'],
+      ['Kiosk', 'Tapping the side-menu choice you are already on starts it fresh; Pantry Stock asks for the PIN again.', 'Dec 24.', 'fix'],
+      ['Kiosk', 'A drop-off place no longer shows for a driver whose spot on that steady has ended; deleted stores are left out.', 'Dec 24.', 'fix'],
+      ['Office', 'The “Auto: accepted, no kiosk sign-in” note now clears once the pickup has a kiosk sign-in.', 'Dec 24 (The Hive, Dec 23).', 'fix'],
+      ['Office', 'A dispatcher who opens the door no longer gets the “opened the door” text about himself.', 'Dec 24.', 'fix'],
+      ['Office', 'Live Board “rest of today” and Upcoming end at midnight New York time on every phone.', 'Dec 24.', 'fix'],
+      ['Office', 'Recent sends says “still sending” instead of system words.', 'Dec 24.', 'fix'],
+      ['Office', 'To-dos: the “Take responsibility” email can never go to the whole office group by mistake.', 'Dec 24.', 'fix'],
+      ['Drivers', 'A driver who chose app notification for steady reminders can’t get a second notification plus a text.', 'Dec 24.', 'fix'],
+      ['Texts', 'WhatsApp auto-replies no longer stay “requested” in the send log; the 90-minute alert’s text copy is now logged too.', 'Dec 24.', 'fix'],
+    ],
+  },
+  {
+    liveAt: '2026-12-23T21:09',
+    title: 'Kiosk side menu + bug fixes (WhatsApp, chat, to-dos, times)',
+    items: [
+      ['Texts', 'After this update, drivers who chose WhatsApp but never turned it on get the “tap here and press Send” WhatsApp link text one more time, automatically, once.', 'Dec 23. Goes out between 9 AM and 9 PM and follows quiet hours, Shabbos, pause and STOP. Anyone already on WhatsApp is skipped.', 'new'],
+      ['Texts', 'WhatsApp is back on for everyone: WhatsApps that failed during the Dec 18–23 WhatsApp phone problem no longer count against anyone.', 'Dec 23: “It must switch everyone back to WhatsApp ASAP.” Nothing old is resent.', 'fix'],
+      ['Texts', 'If a WhatsApp reply to a driver doesn’t go through, he gets the same message as a text (unless he turned “text me instead” off).', 'Dec 23. Covers automatic replies, the office’s WhatsApp sends from Driver messages, and dispatcher *NN answers.', 'new'],
+      ['Kiosk', 'Searching for a store at the kiosk also finds it by its steady pickup’s name (for example “Viznitz” finds Visznitz 15 Elion Rd).', 'Dec 23.', 'fix'],
+      ['Office', 'My Dispatch and “End my dispatching” only touch your own shifts, matched by your login, never by phone number.', 'Dec 23: before, a family member with the same cell number could have their shift ended too.', 'fix'],
+      ['Office', 'To-dos: pressing “Take responsibility” on a group to-do now sends you the to-do email too.', 'Dec 23.', 'fix'],
+      ['Texts', 'The 90-minute “still no driver” text is shorter: “Zeh L’Zeh: please help! Food at Bobov Viola, 230 Viola Rd, Monsey still has no driver after 90 min and will go to waste. Reply 882 to take it, or “882 INFO” for details. Thanks!”', 'Dec 23: “Can we shorten”. About a third shorter, same strong ask.', 'change'],
+      ['Kiosk', 'A driver with a drop-off steady (like a school that brings food when it has some) now sees that store after typing his code on any day, not only on its usual day.', 'Dec 23: Shia Wertzberger typed his code on a Wednesday and saw no store.', 'fix'],
+      ['Drivers', 'Steady pickup reminders can now come as a text, an app notification, or both. Drivers pick it in Settings; the office can set it on the driver’s Alerts & schedule tab.', 'Dec 23 (Yakov / Yanky Samet). Default is text. Phone apps show the new choice after the next app update; the website shows it right away.', 'new'],
+      ['Drivers', 'If a driver chose app notification but the app can’t reach him, we text him instead, so no one misses a reminder.', 'Dec 23.', 'change'],
+      ['Drivers', 'A steady with 2 drivers no longer texts the first driver twice when the second driver’s reminder fails.', 'Dec 23.', 'fix'],
+      ['Kiosk', 'The kiosk has a side menu: Driver, Help & Center, New Volunteer, New Store, Feedback, Pantry Stock. Driver opens first.', 'Dec 23. The menu shows on the start screens only. 60 seconds with no touch goes back to Driver (3 minutes if someone is typing on a form). The tablet gets this after a new tablet app build.', 'new'],
+      ['Kiosk', 'New Volunteer at the kiosk: name + cell phone. It goes to New sign-ups for the office to approve.', 'Dec 23. Same as the online sign-up: a repeat is flagged for the office, never blocked.', 'new'],
+      ['Kiosk', 'New Store at the kiosk: store name, contact, phone, address. It shows in Suppliers as “Waiting for approval” until the office approves it.', 'Dec 23.', 'new'],
+      ['Kiosk', 'Pantry Stock can be updated at the kiosk after entering the kiosk Admin PIN.', 'Dec 23. Same list as Admin → Pantry Stock, marked “by the kiosk”.', 'new'],
+      ['Texts', 'WhatsApp: if the WhatsApp phone is offline for hours, old waiting messages are no longer all sent at once when it comes back.', 'Dec 23. Waiting more than 2 hours (6 hours for announcements) = not sent.', 'fix'],
+      ['Texts', 'WhatsApp: a late “failed” report from the phone no longer sends the driver a second copy by text.', 'Dec 23.', 'fix'],
+      ['Office', 'Opening the regular chat with a co-worker no longer marks their Dispatcher chat messages as read.', 'Dec 23.', 'fix'],
+      ['Office', 'The “opened the door” text goes only to the other dispatchers on shift, not to the one who opened it.', 'Dec 23.', 'fix'],
+      ['Office', 'Giving back a shift that was already over no longer sends the office a wrong “ended the shift early” alert.', 'Dec 23.', 'fix'],
+      ['Office', 'Dispatcher chat: if you scrolled up to read, a new message no longer jumps you to the bottom. A “New messages ↓” button shows instead.', 'Dec 23.', 'fix'],
+      ['Office', 'Pickup timers, the Live Board time window, Needs attention and the dispatcher’s last-48-hours list now use New York time on every phone.', 'Dec 23. Before, a phone set to another time zone could show wrong times.', 'fix'],
+      ['Office', 'To-dos: look-only logins no longer see buttons that could only fail (New task, comment, Follow).', 'Dec 23.', 'fix'],
+      ['Office', 'To-dos: when “Request update” can’t send the email, the message now shows in red, not green.', 'Dec 23.', 'fix'],
+      ['Office', 'Recent sends: a message to many people that is still going out now says how many are still sending.', 'Dec 23.', 'fix'],
+    ],
+  },
+  {
+    liveAt: '2026-12-23T01:16',
+    title: 'Bug fixes: dispatcher screens, to-dos, Send my emails to',
+    items: [
+      ['Office', 'Front door: every dispatcher on shift now gets a text when someone opens the door, like “Moshe Katz unit number 52 opened the door at 3:15 PM.”', 'Dec 22: for opens from the app, the office computer and driver door texts.', 'new'],
+      ['Office', 'Open door: when the office computer helper is not connected, the app now says so (no camera picture, works only on the office Wi-Fi) instead of acting like it opened.', 'Dec 22.', 'fix'],
+      ['Office', 'New: “Send my emails to”.', 'Dec 22: Messaging → Emails (top), or My Dispatch → ⚙️ My settings. Type the email where your to-do emails should go and tap Save. Your sign-in doesn’t change. Leave it empty to go back to your login email.', 'new'],
+      ['Office', 'To-dos: the Assignee and Status boxes show only on + New task. On an existing to-do use Pass on / Done (they send the email and write the history).', 'Dec 22.', 'change'],
+      ['Office', 'To-dos from a store text now find the store even when its phone is saved with dashes. Request update says “Emailed” only for emails that really went out.', 'Dec 22.', 'fix'],
+      ['Office', 'Dispatcher chat: messages from the office now show up in a dispatcher’s list, so they can answer them. A red count shows new messages on the menu item and next to each person.', 'Dec 22: on iPhone the send box always stays on screen.', 'fix'],
+      ['Office', 'My Dispatch → My shifts now always shows your own shifts (and Give back), even when your login name is different from your roster name.', 'Dec 22: also, “End my dispatching” now really ends a shift linked to you only by your phone number.', 'fix'],
+      ['Office', 'My Dispatch: a login not linked to a dispatcher no longer sees “Take it”; it says to ask the office.', 'Dec 22.', 'fix'],
+      ['Office', 'Dispatchers no longer see Cancel pickup / Delete pickup (office only), or the empty More ▾ in the driver popup.', 'Dec 22.', 'fix'],
+      ['Office', 'Pickups for dispatchers now says “Last 48 hours”. On a phone the top buttons wrap instead of running off the screen.', 'Dec 22.', 'fix'],
+      ['Office', 'Announcements and Recent sends say “Couldn’t load. Try again” when loading fails, instead of looking empty.', 'Dec 22.', 'fix'],
+      ['Office', 'Help for dispatchers shows only what a dispatcher can open. Calls and office texts point to My Dispatch. Names updated: 📣 Remind drivers, Dispatcher chat.', 'Dec 22.', 'fix'],
+      ['Drivers', '“Open the front door” now checks the pickup you have open, and updates when you come back to the app.', 'Dec 22.', 'fix'],
+    ],
+  },
+  {
+    liveAt: '2026-12-22T02:27',
+    title: 'Live Board: one neat card, 4 sections',
+    items: [
+      ['Office', 'Live Board cards are back to one view, now split into 4 neat sections: When · Pickup · Driver · Buttons.', 'Dec 22: the Rows / Cards switch is gone.', 'change'],
+      ['Office', 'The side menu item Chat is now called Dispatcher chat.', 'Dec 22: same place, right under My Dispatch.', 'change'],
+      ['Office', 'To-dos: new ✉️ Request update button. Pick one or more office people and they each get an email asking where it stands.', 'Dec 22: it is noted in the to-do history.', 'new'],
+      ['Office', 'To-dos made from a store text now show the store and contact (or the phone number) instead of "unknown number". "From" at the top now says "Made by".', 'Dec 22: also fixed the Made date near midnight and follower names.', 'change'],
+      ['Office', 'Tasks: "Pass to someone else" now lists office people only, no volunteers.', 'Dec 22: dispatchers are no longer in that list or in Followers.', 'change'],
+    ],
+  },
+  {
+    liveAt: '2026-12-22T02:06',
+    title: 'Sign-up link emails send by themselves',
+    items: [
+      ['Office', 'Dispatchers now see only one Pickups tab: Recent (the last 48 hours and today).', 'Dec 22: the Needs attention and Close out tabs are hidden for dispatcher logins. The office still sees every tab.', 'change'],
+      ['Office', 'Chat now has its own place in the side menu, under My Dispatch.', 'Dec 22: the dispatcher chat (who is online, message one person or everyone) used to be a tab inside Messaging. Now tap Chat in the menu.', 'change'],
+      ['Office', 'New dispatcher setting: “Get text replies during the shift”.', 'Dec 22: in My Dispatch → My settings (and on the dispatcher’s card for the office). On for everyone, as before: during your shift you get a text copy of incoming driver and store texts. Turn it off to see them only in the app.', 'new'],
+      ['Office', 'Announcements in the menu now shows a red count of new notices, and new ones are marked NEW.', 'Dec 22: the count goes away once you open Announcements.', 'new'],
+      ['Office', 'Recent sends shows a message sent to many people once (“Sent to 12 people”), not one card per phone.', 'Dec 22: tap Show who to see the last 4 digits of each number and any that failed.', 'change'],
+      ['Office', 'Live Board: for a few hours each pickup was one slim row (Who · When · From · To · Driver), with a Rows / Cards switch.', 'Dec 22: replaced the same day by one neat card in 4 sections (see the newer update above). The switch is gone.', 'change'],
+      ['Office', 'Chat shows only messages sent in the dispatcher chat, goes to each person’s dispatcher login, and works on a phone.', 'Dec 22: texts and App chat messages no longer mix in. Chat messages are app notifications only — never a text. Messages from before today don’t show there.', 'fix'],
+      ['Office', 'My Dispatch: a dispatcher can take the open time that is happening right now as their shift.', 'Dec 22: in My Dispatch → Schedule, the open spot happening now says “Take now”. Later open hours just show as open. The office gets a message.', 'new'],
+      ['Office', 'A dispatcher can always stop: End my dispatching ends the shift now, and Give back works on any of their upcoming shifts.', 'Dec 22: calls move to the backup right away, and the office gets a message each time.', 'new'],
+      ['Office', 'On-shift dispatchers’ text commands work again, and taking a duty counts as being on shift.', 'Dec 22: YES, NO, CANCEL, DONE, PICKUPS, INFO and pickup codes from a dispatcher on shift are handled. A dispatcher who tapped Take it now gets text copies and the door button like a scheduled one. Drivers who accepted early can open the door around the pickup time.', 'fix'],
+      ['Office', 'The ? menu help is up to date: Where do I find…?, the Guide and the Dispatcher guide now cover Chat, Announcements, My Dispatch, the front door, to-dos and more.', null, 'change'],
+      ['Office', 'The dispatcher’s card (Dispatch → Roster) now has the “Get text replies during the shift” switch too, so the office can set it.', null, 'new'],
+      // Dec 22 client: "Use dispatcher email to auto send"
+      ['Office', 'In “Send sign-up link”, Email it now sends the email right away from the dispatch email.', 'Dec 22: before, Email it opened your own mail app. Now type the email and tap Email it — it goes out from the dispatch email with a big “Sign up to volunteer” button and your signature, and the box says “Emailed”. Office and dispatchers can use it.', 'change'],
+    ],
+  },
+  {
+    liveAt: '2026-12-22T01:26',
+    title: 'To-dos that get done, My Dispatch, WhatsApp for every message',
+    items: [
+      // Dec 22 client
+      ['Drivers', 'Drivers who may open the front door by text now also get an Open door button in the app.', 'Dec 22: it shows on the driver\u2019s pickup, only for drivers the office turned on for the door. Same rules as texting \u201cdoor\u201d: only around the time of their pickup, and once per pickup unless they are set to unlimited (a text and a tap count together). No door camera for drivers. The door log shows \u201c(driver app)\u201d.', 'new'],
+      ['Office', 'Fixes from today\u2019s check-up.', 'Dec 22: dispatchers on shift can text door, pickup codes and STOP again. Shift copies go to their texting number. The door log shows the driver\u2019s name. The \u201conce\u201d door limit counts per driver. A driver giving back a held steady pickup no longer texts it out before the store confirms the food. History says who took a driver off.', 'fix'],
+      ['Office', 'New to-do emails look better and feel real: logo, a big Open button, who gave it to you, the due date and the message it came from.', 'Dec 22: the email for a new to-do was redone. It is also sent when a to-do is passed to someone else. You get it even when you give the to-do to yourself.', 'new'],
+      ['Office', 'When a to-do is done, everyone involved gets an email.', 'Dec 22: “Done by <name> at <time>” plus the note goes to the person who made it, the person responsible, and anyone following it. Comments on a to-do are emailed to the same people.', 'new'],
+      ['Office', 'Follow a to-do to stay updated.', 'Dec 22: inside a to-do you can add or remove followers, or tap Follow yourself. Followers get the comment and Done emails and can see the to-do.', 'new'],
+      ['Office', 'A reminder email every 3 days for to-dos still open.', 'Dec 22: one email per person listing their open to-dos, sent between 8 AM and 10 PM, never on Shabbos or Yom Tov.', 'new'],
+      ['Office', 'To-do list: New → Working on it → Done, a one-tap Done, and Mine / Team / Overdue / Done filters.', null, 'change'],
+      ['Office', 'My Dispatch: if nobody is dispatching right now, a dispatcher can tap Take it; End my dispatching gives it back.', 'Dec 22: the Take it card shows only when no one gets the dispatch calls. It lasts until they tap End, until the next dispatcher’s shift starts, or 12 hours at most. A dispatcher can also pick which number their dispatch calls ring (their cell or another number), and see their own week.', 'new'],
+      ['Texts', 'All our messages now follow each person’s WhatsApp choice.', 'Dec 22: reminders, alerts, dispatcher texts and welcome texts now go by WhatsApp, text, or both, the same way pickup texts already did. Replies inside a conversation the person started, login codes and messages to stores stay as texts.', 'change'],
+      ['Texts', 'If the WhatsApp phone stops sending, WhatsApp-only drivers get a text instead.', 'Dec 22: when several WhatsApps in a row fail to go out, drivers who only use WhatsApp get a text until WhatsApp works again. It switches back by itself.', 'new'],
+      ['Drivers', 'New setting: “If WhatsApp isn’t working, text me instead.”', 'Dec 22: on for everyone. Drivers who use WhatsApp can turn it off in Settings; the office can change it on the driver’s card.', 'new'],
+      ['Office', 'Dispatchers can now see the Announcements board.', 'Dec 22: some dispatcher logins with a custom page list could not see it. Fixed. Also: Recent sends shows dashes and icons properly, and saving an announcement or the Pantry list now says so if it fails.', 'fix'],
+      ['Office', 'The “your shift started” text to dispatchers now says just to open the app.', 'Dec 22: it used to say tap “I’m dispatching now”, a button that is no longer on My Dispatch. Opening the app signs them in by itself.', 'change'],
+    ],
+  },
+  {
+    liveAt: '2026-12-22T01:26',
+    title: 'Dispatcher tools: door-by-text once-or-unlimited, clearer Live Board card',
+    items: [
+      ['Office', 'You can now choose, per driver, whether texting "door" opens the front door once per pickup or as many times as needed within 2 hours (or off).', 'Dec 20: in a driver’s alert settings the “Open the front door by texting door” setting is now one dropdown — Off / On — once per pickup / On — unlimited (within 2h). The line under it explains what that driver gets.', 'new'],
+      ['Office', 'Live Board cards now show the store’s contact phone on store pickups, and when a driver accepted.', 'Dec 20: the store/donor contact phone now shows on store pickups too (it used to show only on one-time pickups), and a green “✓ Accepted 2:14 PM” line shows when a driver took the pickup.', 'new'],
+      ['Office', 'The Chat: Dispatchers tab now shows in Messaging for office logins.', 'Dec 20: fixed — the Chat: Dispatchers tab was missing from the Messaging menu for admins; it now appears so you can message dispatchers.', 'fix'],
+      ['Office', 'Dispatchers now see a driver’s details right in the Drivers list — no opening a record — with Call, Text, Pickup history and Messages as the only buttons.', 'Dec 20: on the Drivers list a dispatcher login no longer opens the full driver record. Name, phone and roles show on the row, and each driver has four buttons — 📞 Call, Text, Pickup history, Messages. Dispatchers can no longer see or change what a driver helps with.', 'change'],
+      ['Office', 'Dispatcher logins no longer see the Tasks & follow-ups menu.', 'Dec 20: the whole Tasks & follow-ups section (tasks, recruiting, prospects) is now hidden from dispatcher logins — it was office work they did not need.', 'change'],
+      ['Office', 'The texting and chat screens are faster to type in.', 'Dec 20: on the SMS Threads screen, the dispatcher in-app chat, and the office portal, typing no longer redraws the whole message list on every keystroke — this fixes the “typing feels slow” lag. Also removed some wasted background work on the Live Board.', 'change'],
+      ['Office', 'Export all volunteers no longer includes archived drivers.', 'Dec 20 (Yakov): “Export all as Excel” / text export was including past (archived) drivers. Now it leaves archived out — unless you have “Show archived” turned on, or you ticked them yourself.', 'fix'],
+      ['Office', 'Drivers who declined, were cancelled off, or were marked no-show are no longer credited or marked done when a pickup is completed.', 'Dec 20: when a pickup is finished, only drivers who actually did it get the reward credit and get marked done. A driver who declined, was cancelled off, or was a no-show is now left out of both.', 'fix'],
+      ['Office', 'A driver you cancel off a pickup is no longer flipped to no-show when the pickup is resolved.', 'Dec 20: resolving a pickup used to turn a cancelled driver into a no-show. Now a cancellation stays a cancellation.', 'fix'],
+      ['Office', 'Texting a dispatcher now uses their texting number, the same rule drivers follow.', 'Dec 20 (Yakov): when the office texts a dispatcher who is also a driver, it now goes to that person’s texting number — the texting number if one is set, otherwise their main number — exactly like drivers. Before, it used their office-login phone, so some texts went to the wrong number.', 'fix'],
+      ['Office', 'You can now choose, per dispatcher, whether they get the 🚪 Open door button: Never, During their shift, or Always.', 'Dec 22: Admin → Phone system → Front door → “Who gets the button” now lists each dispatcher with Never / During their shift / Always. “During their shift” = a scheduled shift right now or signed on duty in the portal; the button appears and disappears on its own (within a minute). The office (admins) always has it. The same setting covers the door camera, texting the door picture, and opening by text.', 'new'],
+      ['Stores', 'When the office or a dispatcher assigns a driver to a store pickup for today, the store now gets the “a driver is on the way” text.', 'Dec 22: before, the store only got this text if the store posted the pickup itself or the office ticked “Text the contact”. Now assigning a driver ticks it for today’s store pickups. If you unticked “Text the contact” on that pickup, nothing is sent. The store’s own settings and STOP still apply, and it’s still one text per driver.', 'new'],
+      ['Texts', 'A pickup text to drivers you picked by name now asks before including drivers who normally don’t get pickup texts.', 'Dec 22: in Messaging → Pickup SMS, when you pick drivers by name, the Send box now lists any of them who are away, app-only, paused, or in their quiet time, with the reason, and asks “Include them?” Yes texts them anyway; No leaves them out. People who texted STOP or have no phone are listed as “won’t get it.” Before, away and app-only drivers were texted without asking and quiet-time drivers were silently dropped.', 'change'],
+      ['Office', 'The Pantry Stock page now shows for office logins with custom access.', 'Dec 22: an office login with a customized access list (that includes Admin) could not see Pantry Stock in the menu. Fixed.', 'fix'],
+      ['Office', 'The “Send sign-up link” pop-up can now email the link, not just text it.', 'Dec 21: on “📨 Send sign-up link” (top of the Drivers page) there is now an Email box and an “📧 Email it” button next to “Text it”. It opens a ready email in your own mail app with the sign-up message already written — nothing sends until you press Send, same as texting. You can still just copy the link too.', 'new'],
+      ['Drivers', 'People who are archived or marked do-not-contact can no longer grab a pickup by text.', 'Dec 21: if a number we have on file but whose status is archived / alumni / do-not-contact / outside helper texts a pickup code to take it, the system no longer gives it to them - it tells them to check with the office and lets the office know. Active drivers are unaffected.', 'fix'],
+      ['Texts', 'Texting a pickup code with DONE now works even with a ! or ? at the end.', 'Dec 21: marking a pickup done by text was ignored if you added a ! or ? (for example 347 done!). Now it is understood.', 'fix'],
+      ['Office', 'New Pantry Stock page - check off what the center needs.', 'Dec 21 (Moshe): Admin -> Pantry Stock. Tick which items are running low (soda cans, water bottles, box drinks, Powerade, snacks, danishes, candies), put about how many, and add a note. It shows who updated it and when. The office can see it.', 'new'],
+      ['Office', 'New Announcements board for dispatchers.', 'Dec 20 (Yakov): a new Announcements page where admins pin notices dispatchers should know (like how to transfer a call). Dispatchers see it read-only, pinned notes first.', 'new'],
+      ['Office', 'Dispatchers see a simpler Pickups screen — just the last 48 hours and today.', 'Dec 21: a dispatcher login on Pickups now shows only Recent (the last 48 hours plus today), Needs attention, and Close out. The Calendar, History and Steady tabs are hidden for them so the screen stays on what is happening now. Office logins still see every tab and the full history.', 'change'],
+      ['Office', 'When a driver opens the front door by text, the office gets a pop-up and it shows in the pickup’s timeline.', 'Dec 21: when a driver texts “door” to open the front door after a pickup, the office now gets the same pop-up alert as the doorbell — “<name> opened the front door for <store> at <time>” — and a 🚪 “opened the front door” line is added to that pickup’s history. Opening by a texted code alerts the office too.', 'new'],
+      ['Office', 'A person removed from the Dispatcher roster no longer gets dispatch shift texts.', 'Dec 21: once you take someone off the Dispatcher list, the “your shift starts” reminder and the “thank you for your shift” text stop (the sign-in nudge already did). Before, a removed dispatcher with a shift still on the books kept getting them.', 'fix'],
+      ['Office', 'The Who-gets-texts page now shows each in-group person’s status line and a quiet-now mark.', 'Dec 21: a line of code got swallowed by a comment, so people already in the text group showed with no status line and no “quiet now” indicator. Fixed.', 'fix'],
+      ['Office', 'The “How did the call go?” change now only edits your own call log.', 'Dec 21: updating a call’s outcome could land on another office user’s call log entry. Now it only changes the one you recorded (still within 12 hours).', 'fix'],
+      ['Texts', 'Texting NEW with a time but no am/pm now asks, instead of booking the morning.', 'Dec 21: “NEW Hive 3:30” used to quietly book 3:30 AM. Now it asks you to add am or pm (same as it already did for “NEW Hive 9”), so a 3:30 PM pickup can’t land at 3:30 AM.', 'fix'],
+      ['Office', 'New Recent sends view — see the texts and WhatsApp messages that just went out.', 'Dec 21: Messaging → Recent sends shows every text and WhatsApp message sent in the last 3 days, newest first, with the time, the message, whether it went through, and the last 4 digits of the number. Read-only — handy for dispatchers to see what a driver was just sent. Office and dispatchers can see it.', 'new'],
+      ['Office', 'Dropping someone as a dispatcher now takes them out of the dispatcher group automatically.', 'Dec 21: when you remove a person from the Dispatcher roster, they are also taken out of the 👥 Dispatcher group so they stop getting the group’s texts, and a short note shows in the group so everyone knows. Before, you had to edit the group by hand.', 'change'],
+    ],
+  },
+  {
+    liveAt: '2026-12-22T01:26',
+    title: 'Dispatcher group: replies land in the group, faster, with a sending note',
+    items: [
+      // Dec 20 client: route group-number texts to the group; faster poll; shift status; sending indicator.
+      ['Office', 'Texting the group number now shows up in the group thread (not the office inbox), the group checks for new texts more often, each dispatcher shows whether they have a shift, and your message shows \u201csending\u2026\u201d the moment you press Send.', 'Dec 20: four changes to the \U0001F465 Dispatcher group. (1) A reply texted to the group number now goes straight into the group conversation instead of the general office texts. (2) The group checks for new texts about every 8 seconds (was 20). (3) In Edit group, each dispatcher now says \u201c(has a shift)\u201d or \u201c(no shifts assigned yet)\u201d. (4) When you send from the group box, your message appears right away marked \u201csending\u2026\u201d so you know it is going out.', 'new'],
+    ],
+  },
+  {
+    liveAt: '2026-12-22T01:26',
+    title: 'Logins list now shows each person\'s device',
+    items: [
+      // Dec 20 client: show which device each person last used the portal on.
+      ['Office', 'The "who\'s on now" logins list now has a Device column \u2014 iPhone, Android, or Computer \u2014 so you can see what each person last used the portal on.', 'Dec 20: in Admin \u2192 Dispatchers \u2192 Attendance, the top "Logins \u00b7 who\'s on now" table now shows a Device column next to each name: \U0001F4F1 iPhone, \U0001F4F1 Android, or \U0001F4BB Computer (\u2014 if they have not opened the app yet). It is the device they most recently used; hover shows the app version.', 'new'],
+    ],
+  },
+  {
+    liveAt: '2026-12-22T01:26',
+    title: 'Dispatchers no longer see the "no kiosk sign-in" strip',
+    items: [
+      // Dec 19 client: the top-of-Live-Board "taken, no kiosk sign-in" strip is office/admin only now.
+      ['Office', 'The "taken, no kiosk sign-in" strip at the top of the Live Board now shows only for office/admin logins — a regular dispatcher no longer sees it.', 'Dec 19: dispatchers do not need the list of drivers who took a pickup but never signed in at the kiosk, so that strip (and its "last 7 days" review) is now hidden on a dispatcher login. Office and admin logins still see it as before.', 'change'],
+    ],
+  },
+  {
+    liveAt: '2026-12-22T01:26',
+    title: 'New Sign-ups: a blank question shows nothing',
+    items: [
+      // Dec 17 client (Yakov): "no need to show anything there" — drop the "Not answered" label on blanks.
+      ['Office', 'On a new sign-up, a question left blank now just shows nothing (instead of "Not answered"). Every question still shows in the same order.', 'Dec 17: every sign-up still lists all the questions in the same order and position, so they all read the same way. A blank answer is now simply left empty instead of saying "Not answered", as Yakov asked.', 'change'],
+    ],
+  },
+  {
+    liveAt: '2026-12-22T01:26',
+    title: 'Kiosk: fast typing no longer skips the second digit',
+    items: [
+      // Dec 17 client: release pointer capture on lift so a reused touch id can't route the next tap to the old key.
+      ['Kiosk', 'On the kiosk sign-in, typing the 4 numbers quickly no longer skips the second digit.', 'Dec 17: when someone typed the code fast, the kiosk could drop the second number (2748 came out 248). Each button was holding onto the touch after the finger lifted, so the next fast tap could land on the button before it and the new number was missed. The button now lets go the moment the finger lifts. Please try it on the kiosk tablet and tell us if it still happens.', 'fix'],
+    ],
+  },
+  {
+    liveAt: '2026-12-22T01:26',
+    title: 'Dispatcher chat: message one dispatcher or all',
+    items: [
+      // Dec 17 client: a login-gated dispatcher chat with presence + send-to-all, reusing app direct messages.
+      ['Office', 'New Chat: Dispatchers screen. See who is online, open a chat with any dispatcher, or send one message to all of them.', 'Dec 17: open Chat: Dispatchers (dispatchers see it too). A green dot shows who is online now, and "on shift" shows who is on a shift right now. Tap a dispatcher to chat one-on-one, or tap "Message all dispatchers" to send one app-chat message to everyone. In-app only, it does not text them. You must be logged in to see it.', 'new'],
+    ],
+  },
+  {
+    liveAt: '2026-12-22T01:26',
+    title: 'A number on a store is saved as the store contact',
+    items: [
+      // Dec 17 client: backfill supplier contact_phone/name from pickups, only when the store has none.
+      ['Stores', 'When you put a contact number on a store, it is now saved as that store contact (if the store had none). So when the store texts back, you see the name, not just a number.', 'Dec 17: many stores had no phone saved, so their texts showed only a number and were hard to match. Now, whenever a pickup is created or edited for a store with a contact phone, that number (and name) is saved on the store if it did not already have one. It never changes a contact that is already set. The store page still lets you set or change it by hand.', 'new'],
+    ],
+  },
+  {
+    liveAt: '2026-12-22T01:26',
+    title: 'Dispatchers on shift get a copy of incoming texts',
+    items: [
+      // Dec 17 client: on-shift dispatchers get a one-way copy of incoming texts; they reply in the portal.
+      ['Texts', 'A dispatcher who is on shift now gets a text copy of incoming texts, with a note to open the portal to reply.', 'Dec 17: while a dispatcher is on their shift (the hours on their shift), they get a one-way text copy of incoming texts — the same ones the office gets — ending with "Open the portal to reply." They cannot reply by text: if they text back it is ignored, and they answer from the portal instead. Off their shift they get nothing, and nobody is texted twice.', 'new'],
+    ],
+  },
+  {
+    liveAt: '2026-12-22T01:26',
+    title: 'The To-Do button on messages is tucked away',
+    items: [
+      // Dec 17 client: a "To-Do" button under every message looked messy; hide it behind a small icon.
+      ['Office', 'Messages no longer show a full "To-Do" button on every line — tap the small 📋 to make a to-do.', 'Dec 17: it looked messy to have a "📋 To-Do" button under every message. Now each message shows only a small, faint 📋. Tap it and the "📋 To-Do" button appears; tap that to turn the message into a to-do, exactly as before. Messages that are already a to-do still show their status.', 'change'],
+    ],
+  },
+  {
+    liveAt: '2026-12-22T01:26',
+    title: 'Drivers can open the front door by texting "door"',
+    items: [
+      // Dec 17 client: a driver who accepted a pickup in the last 2 h can text "door" to open once. Per-person, off by default.
+      ['Drivers', 'A driver can text just the word "door" to the app number to open the front door once, within 2 hours of accepting a pickup.', 'Off for everyone until you turn it on for each driver: open a driver, go to Alerts & schedule, and turn on "Open the front door by texting door". Then, within 2 hours of accepting a pickup, that driver texts the word door (no code) and the front door opens one time for that pickup; they get back "The door is open." If they have no pickup from the last 2 hours, they are told they can open it only within 2 hours of accepting a pickup. It opens through the office computer helper, the same as the Open door button, and every open is saved in the door log.', 'new'],
+    ],
+  },
+  {
+    liveAt: '2026-12-22T01:26',
+    title: 'See how many texts a long message will send as',
+    items: [
+      // Dec 17 client (Yakov): long texts get split by the carrier; show the count in the office compose box.
+      ['Texts', 'When you text from the office number, a small note shows the character count and, for long messages, about how many texts it will arrive as.', 'Phone carriers split a long text into several messages. Now, as you type a message from the office number, you see the character count, and if it is long enough to split, a note like "arrives as about 2 texts" so there are no surprises.', 'new'],
+    ],
+  },
+  {
+    liveAt: '2026-12-22T01:26',
+    title: 'Every new to-do emails the people responsible',
+    items: [
+      // Dec 17 client (Yakov/Moshe): auto-email on every to-do, using the office email connection.
+      ['Office', 'When a to-do is created, the person it is for (or the office / coordinator team) now also gets an email.', 'Every new to-do now sends an automatic email - to the assigned person, or to the Office / Coordinator team if nobody is assigned yet - with the to-do, any details, and a link to open it in the portal. It uses the office email connection already set up (Food Donations -> Email connection). The test site never sends real email.', 'new'],
+    ],
+  },
+  {
+    liveAt: '2026-12-17T02:37',
+    title: 'New Sign-ups show every question the same way',
+    items: [
+      // Dec 17 client (Yakov): the sign-up card hid blank answers and flowed the rest into 2 columns,
+      // so fields looked different per sign-up. Now every question always shows; blanks say "Not answered".
+      ['Office', 'Every new sign-up now shows all the same questions in the same order; a blank one says "Not answered".', 'Before, the New Sign-ups review card hid any question left blank and spread the rest across two columns, so two sign-ups looked like they had different fields in different spots. Now every question always shows in the same order and position, and anything left blank simply says "Not answered", so the office can review every sign-up the same way.', 'change'],
+    ],
+  },
+  {
+    liveAt: '2026-12-17T02:37',
+    title: 'Pickup report shows only people who do pickups',
+    items: [
+      // Dec 16 client (Yakov): "All those who do not have the label on the fly or steady should not come up on the report when checking for pickups."
+      ['Office', 'The pickup report now lists only drivers tagged \uD83D\uDE97 On the fly or \uD83D\uDCC5 Steady.', 'In Drivers, when you use the pickup report ("Did at least / fewer than N pickups" or \uD83D\uDD22 Show pickups), people who do not do pickups \u2014 \uD83C\uDFE0 In center only, \uD83E\uDDED Dispatcher only, or no pickup tag \u2014 are no longer listed, so you only see who can actually cover a pickup. The rest of the Drivers list (without the pickup report on) still shows everyone.', 'change'],
+    ],
+  },
+  {
+    liveAt: '2026-12-17T02:37',
+    title: "Open steady pickups wait for the store 'food today?' check before texting drivers",
+    items: [
+      // Dec 14 client: usual-driver-away released a 'food today?' steady and texted drivers at once,
+      // before the store was asked. Now the hold is kept until the store confirms.
+      ['Texts', 'When the usual driver is off, drivers are no longer texted until the store confirms there is food.', 'For a steady pickup set to ask the store "Do you have food today?", if the regular driver marks themselves off (away / not today) the pickup used to text every driver right away \u2014 even before the store was asked. Now it waits: no driver texts go out until the store answers YES. If the store says NO, the day is cancelled quietly and nobody is texted.', 'fix'],
+    ],
+  },
+  {
+    liveAt: '2026-12-14T00:57',
+    title: 'Text the door picture to your phone',
+    items: [
+      // Dec 14 client: "build a door picture" — text the door camera shot as a real photo
+      ['Office', 'New button: Text me the door picture. It texts you a photo of the door right now.', 'Front door \u2192 \uD83D\uDCF7 Door camera picture \u2192 "Text me the picture." It sends the door camera shot of this moment to the phone on your office profile, as a real picture (not a link). Only to your own number. Needs the camera turned on and the office computer connected.', 'new'],
+    ],
+  },
+  {
+    liveAt: '2026-12-14T00:57',
+    title: 'New volunteers must be approved before they can sign in',
+    items: [
+      // Dec 14 client (Yakov): "Once a volunteer signs up, even before he is approved, he can ask for a password reset and get a 4-digit code to sign in. The app should not work for new volunteers."
+      ['Office', 'A new sign-up can no longer get into the app until you approve them.', 'Before, someone who just signed up could get a text code or a reset link and sign in before being approved. Now the app refuses the code, the reset link and the password for anyone still waiting in Drivers \u2192 New sign-ups \u2014 they see "Your account is not active yet. Please contact the office." It starts working for them the moment you tap Approve.', 'fix'],
+    ],
+  },
+  {
+    liveAt: '2026-12-14T00:57',
+    title: 'Door log with a picture of each open, and a faster door picture',
+    items: [
+      // Dec 13 client: "better but not perfect ... can you make this any faster"
+      ['Office', 'The door picture is faster: the office computer gets the next picture while the last one is sent, and sends it smaller.', 'Needs the new helper on the office computer: Front door \u2192 Download the helper, then run the same line.', 'new'],
+      // Dec 13 client: "keep a log of everyone who opened the door with a picture of who they opened it for"
+      ['Office', 'Every time the door is opened (app or text), the door camera picture of that moment is saved with the log line.', 'Admin \u2192 Dispatch settings \u2192 Phone system \u2192 🚪 Front door \u2192 Opened lately: tap 📷 picture next to a line. Only the office (admins) can see them. Pictures are deleted after 30 days. Needs the door camera picture turned on and the office computer helper connected.', 'new'],
+    ],
+  },
+  {
+    liveAt: '2026-12-13T01:49',
+    title: 'Smoother door picture, and open the door by text',
+    items: [
+      // Dec 13 client: "it's a little slow motion ... is there a way I can really be 100% live?" (option 1)
+      ['Office', 'The door picture is smoother: the office computer sends pictures one after another while someone is looking, instead of one every few seconds.', 'It stops by itself when nobody is looking. A tap on Open still opens right away. The office computer needs the new helper: Admin \u2192 Dispatch settings \u2192 Phone system \u2192 🚪 Front door \u2192 Download the helper, then run the same line.', 'new'],
+      // Dec 13 client: "can we make some type of way that I can text a code to open the door?"
+      ['Office', 'Open the door by text: text "door" and a code (for example "door 4821") to the app\u2019s texting number.', 'Off until you turn it on: Front door \u2192 💬 Open by text, choose a 4\u20138 number code. It opens only for people who have the Open door button, texting from the phone on their app profile; they get "The door is open." back. Other numbers get no answer, and the text never shows in the office inbox. 5 wrong tries pause it for 15 minutes. Every open is saved, marked (text).', 'new'],
+    ],
+  },
+  {
+    liveAt: '2026-12-13T01:30',
+    title: 'See who is at the door before you open it',
+    items: [
+      ['Office', 'Door camera picture: works with the door\u2019s secure link (https).', 'The camera sends its picture on a secure link with its own certificate, and the helper didn\u2019t follow it, so the picture didn\u2019t show. The helper now follows it for the picture only. If a picture still fails, the message shows a code to help fix it. Download the helper again on the office computer and run the same line.', 'fix'],
+      // Dec 13 client: "will we be able to see a picture of the door?"
+      ['Office', 'New: 🚪 Open door shows a picture from the door camera first, refreshed about every second, with 🚪 Open and Cancel under it.', 'The picture comes through the office computer helper, so it works from anywhere. Set it up in Admin \u2192 Dispatch settings \u2192 Phone system \u2192 🚪 Front door \u2192 📷 Door camera picture: type the camera username and password (set on the door\u2019s settings page, Surveillance) and turn it On. The office computer needs the new helper: download it again and run the line shown. Without the camera, Open door works as before.', 'new'],
+      ['Office', 'Installing the office computer helper now works even when Windows refuses the start-up task.', 'It then starts when the computer\u2019s user logs in, and says so. Before, it said “Done” but didn\u2019t start.', 'fix'],
+    ],
+  },
+  {
+    liveAt: '2026-12-13T00:20',
+    title: 'Open the front door from anywhere',
+    items: [
+      // Dec 12 client: "I want to remotely open the door ... in our app we can press a button"
+      ['Office', 'New: 🚪 Open door now works from anywhere (home, a cell phone), through a computer at the office.', 'An office computer that is always on runs a small helper (no install, nothing to buy). When someone taps Open door, the app asks “Open the front door now?”, the office computer opens the door, and you see “The door is open.” If the helper is off, the button works the old way (office network only). Set it up in Admin \u2192 Dispatch settings \u2192 Phone system \u2192 🚪 Front door \u2192 🖥 Office computer helper: download the helper on the office computer and run the one line shown. The card shows Connected. A tap that isn\u2019t picked up within 10 seconds is dropped, so the door never opens late. Every open is saved with who and when.', 'new'],
+      ['Office', 'Door “Opened lately” list: full last names, and shows opens through the office computer.', null, 'fix'],
+    ],
+  },
+  {
+    liveAt: '2026-12-11T02:33',
+    title: 'Move a message to To-Do: turn a driver message into a task and follow it to done',
+    items: [
+      // Dec 10 client: "Message to To-Do / Assign Task"
+      ['Texts', 'Every message in Driver messages → Texts & WhatsApp has a small "📋 To-Do" button (also on phones).', 'It opens a short form: the task (filled in from the message, you can change it), who gets it (Coordinator, Office, myself or a person), more instructions and a due date. The message, who sent it, the time and a link back to the conversation are saved with the task. Nothing is sent to the driver and the message stays.', 'new'],
+      ['Texts', 'Once a message has a task, its status shows under it: "Assigned to …", "In progress" or "Completed". Tap it to open the task.', 'Pressing the button twice, or two people at once, still makes one task.', 'new'],
+      ['Office', 'Tasks for Coordinator (Yakov Taub) or Office (Yitty Steinmetz) wait in a shared list with "Take responsibility". The first person who takes it becomes the one handling it; everyone sees their name.', 'Admins can change who is in Coordinator and Office on the Tasks page.', 'new'],
+      ['Office', 'New filters: My tasks, Assigned by me, Office / shared, All open (office), Overdue, Completed. Each task shows who gave it, who has it, when it was made, the due date and the status.', 'Overdue = the due date passed and it isn\'t done. Buttons: Start, Mark completed (with a note), Pass to someone else, Reopen (office). The history records every step.', 'new'],
+      ['Office', 'Notifications (bell + phone) go to: the person who gets a task or has it passed to them; the group for a shared task; whoever made it when someone takes it and when it is completed; the person handling it once when it becomes overdue.', 'The Tasks menu shows how many open tasks are yours.', 'new'],
+      ['Office', 'Dispatchers now have Tasks: they see tasks they made or that were given to them. The office sees all.', 'Tasks stay after a dispatcher\'s shift ends.', 'new'],
+      // Dec 11 client
+      ['Texts', 'App chat and Store chat have the "📋 To-Do" button under each message too.', 'Same form and same status under the message. A task from Store chat is linked to that store; "Open the conversation" opens that chat.', 'new'],
+      ['Office', 'Mailing labels: a red box at the top lists VIPs who won\'t get a label.', 'It names VIPs who aren\'t in the list you printed, VIPs with no address, and VIPs whose address is incomplete or wrong. It doesn\'t print.', 'new'],
+      ['Office', 'Volunteers → 🕘 Printed labels: every time labels are printed, the app saves when, who printed them, and every name on them.', 'Type a name to see if they were on a printed sheet, or were skipped for no address.', 'new'],
+    ],
+  },
+  {
+    liveAt: '2026-12-10T14:36',
+    title: 'Review fixes: no double pickup texts, kiosk repeats count once, stuck pickups close, full last names',
+    items: [
+      // Dec 10 client: full review ("fix number 1 … 3 … 6 … 16")
+      ['Texts', 'A pickup text no longer goes out twice a minute apart.', 'Sending to all drivers takes about 40 seconds, and a pickup was marked "texted" only at the end. If the hourly text started in that gap, it sent the same text again (8 times since Nov 1, e.g. Dec 8 at 5:01 and 5:02 PM to 52 drivers). Now it is marked before the texts go out.', 'fix'],
+      ['Kiosk', 'Signing in again at the kiosk for the same place within 15 minutes counts once.', 'Example: Zalmen Weinberger, Dec 4: Satmer Yeshiva 6:56, BORO PARK 6:57, BORO PARK again 6:59 (3 times) = 2, not 5. Different places still count separately. Nothing is deleted: the driver\'s History still lists the repeat, marked "signed in again within 15 min — not counted". Only kiosk drop-offs with no pickup in the app.', 'fix'],
+      ['Office', 'Dispatchers can no longer add or remove people on the dispatcher list.', 'That list decides who gets the dispatch calls. The office can, as before.', 'change'],
+      ['Office', 'Pickups stuck after their day now close by themselves.', '"Picked up" (the driver tapped it) becomes Done 12 hours after the pickup time. "Waiting for confirmation" that the store never answered becomes Needs review (not Done), unless the kiosk shows a drop-off. This closes Stamford Yeshiva (Nov 19) and Ateres Charna (Nov 17, 24, 26, Dec 8).', 'fix'],
+      ['Office', 'A pickup the app closed as Done goes to Needs review if its last driver is then removed.', 'It was left Done with nobody on it (72 Decatur Avenue, Dec 7). Pickups checked in at the kiosk are not touched.', 'fix'],
+      ['Forms', 'Signing up twice no longer makes a second driver.', 'Same first name and same phone or email as someone already in the portal: nothing new is added, and the office gets a text to check if anything changed (Chavi Kaiman signed up 3 times on Dec 9: #153, #154, #155 — those stay as they are for the office to merge).', 'fix'],
+      ['Office', 'Full last names everywhere: History, finished pickups, the dispatcher picker, Center help, Food to handle and the kiosk greeting.', 'Was "Moshe A." — now "Moshe Applegrad".', 'fix'],
+      ['Office', 'Dispatchers: the "Ring a different phone" link after a call is gone for them.', 'Like "Ring me at…", it is office only.', 'fix'],
+      ['Office', 'No internal numbers: "Converted to supplier #123" now says the store\'s name, and a login with no name shows "(no name)".', '', 'fix'],
+      ['Texts', 'The steady pickup text no longer says "Reply 347 CANCEL if you can\'t make it."', 'Our texts stopped mentioning CANCEL in October; this one was missed. CANCEL still works if a driver sends it.', 'fix'],
+      ['Texts', 'Text delivery report: WhatsApps that went out show as Sent, not "Requested (in flight)".', 'About 2,100 older ones were stuck that way.', 'fix'],
+      // Dec 10 client (Yakov Taub: Other SMS to Yaacov Suied said "0 people")
+      ['Texts', 'Other SMS: when someone you picked is in their quiet time, the Send box now says so.', 'Example: "Yaacov Suied is in their quiet time until 11 AM, so they won\'t get it now." Two choices: "Send at 11 AM" (schedules it), or tick "Send anyway, now". Before, it only said "0 people: nothing will go out". Texts to everyone still skip people in their quiet time.', 'new'],
+    ],
+  },
+  {
+    liveAt: '2026-12-09T19:47',
+    title: 'Tonight only: replies to the marketing freezer text stay out of the inbox',
+    items: [
+      // Dec 9 client (Marketing Blasts sent a freezer text to ~8,900 phones at 7:30 PM from the same number)
+      ['Texts', 'Until 4 AM Thursday Dec 10, a reply from a number we don\'t know does not show in the inbox.', 'A number we don\'t know = not a driver, not a store, and never texted with us before tonight. No office alert and no auto-reply for these. They are saved, and Marketing gets a list of them tomorrow. Drivers, stores and anyone who texted with us before come through as usual. STOP and START still work. At 4 AM it turns itself off.', 'change'],
+    ],
+  },
+  {
+    liveAt: '2026-12-09T16:44',
+    title: 'Miles for any period; short pickup texts say "Reply 762 to accept"',
+    items: [
+      // Dec 9 client
+      ['Office', 'Volunteers \u2192 🚗 Show miles: miles per driver and the total, for the same period as the pickup report.', 'Miles are from each pickup to the center (3 Regina Road): the saved Google driving route, or the straight-line estimate if none was saved. Most miles first. The download gets a Miles column. Kiosk drop-offs with no pickup have no miles. Two pickups in a row count as two trips.', 'new'],
+      ['Texts', 'Short pickup texts now say "Reply 762 to accept." instead of "Reply the number to take it."', 'Only when the long help line would cost an extra text credit. One pickup: its own number ("Reply 762 to accept."). Several: "Reply 762, 763 or 764 to accept." The long help line ("Reply "762 INFO" for details …") is unchanged.', 'new'],
+    ],
+  },
+  {
+    liveAt: '2026-12-09T01:17',
+    title: 'Dispatcher guide: transfer a call from your cellphone; dispatchers call from their own cell',
+    items: [
+      // Dec 9 client: "it should only have the option to call from his phone number or to enter a different number manually"
+      ['Office', 'Dispatchers: 📞 Call now only offers "My cell" or "Another number".', 'A dispatcher\'s call never rings an office phone, the dispatch line or the person on duty. Their own cell rings first (picked by default), or a number they type. "Ring me at…" (office extensions) is hidden for dispatchers. The office\'s Call box is the same as before.', 'new'],
+      ['Office', 'Menu: new "☎️ Transfer a call" (next to Report a problem and Sign out) shows the same steps in a pop-up.', 'For dispatchers and the office, on the computer menu and the phone ☰ menu.', 'new'],
+      // Dec 9 client
+      ['Office', 'Dispatcher guide: new section "Transfer a Call from Your Cellphone".', 'On a forwarded call on your own cellphone, press ##, wait for "Transfer", type the extension, then #. Example: ##105# sends it to extension 105, and your cellphone disconnects. Confirmed by Reliable PBX and tested by Yakov Taub.', 'new'],
+    ],
+  },
+  {
+    liveAt: '2026-12-08T23:31',
+    title: 'Chanukah thank-you text this Friday; pickup report: any period, fewer than, fair for new volunteers',
+    items: [
+      // Dec 8 client: recruiter reports ("he should be able to change it of what he's looking for")
+      ['Office', 'Volunteers \u2192 pickup report: any number, "at least" or "fewer than", any period (default the last 4 weeks), and fair targets for new volunteers.', 'Pick "Did at least" or "Did fewer than", type any number, and pick the period: last 4 weeks, last month, this month, last 30 or 90 days, all time, or your own dates. With "Fair for new volunteers" on, someone who joined during the period only needs their share (4 in 4 weeks, joined 2 weeks ago = 2), and gets a New tag. Each person shows their target and \u2713 meets / \u2248 close (1 short) / \u2717 below. The download has joined date, pickups, target and status. Kiosk drop-offs count.', 'new'],
+      // Dec 8 client: "I like the shorter version"
+      ['Drivers', 'This Friday (Dec 11) only, the weekly thank-you text has Chanukah wording.', 'Same time, same people, the week\'s pickup count and unit numbers filled in as usual. The text: "This Chanukah you covered 57 pickups! Thank you #20, #36, and #43. Each one is another light on another family\'s table. May the light of the Chanukah candles bring you and your family brachah, hatzlachah and simchah all year. A freilichen Chanukah and a gutten Shabbos!" Next Friday it goes back to the regular text.', 'new'],
+    ],
+  },
+  {
+    liveAt: '2026-12-08T00:06',
+    title: 'Remind drivers for all open pickups (dispatchers); kiosk drop-offs in the pickup count',
+    items: [
+      // Dec 8 client: miles check ("go ahead with your recommendations")
+      ['Office', 'Miles: done pickups from Aug 1 on that had no miles get them now, and a store with no address uses the pickup\'s own address.', 'Miles = from the pickup to the center (3 Regina Road). Before Nov 3, miles were not saved, so about 100 one-time pickups (only a typed address) showed no miles. They are now worked out once from the address, a few at a time. A pickup whose store has no address or map spot (for example Satmer School) now uses the address typed on the pickup. Stores with a wrong or missing address still need it fixed: Yoel Benzion Wertzberger, R-Kafe ("1 Orchard Stret", no town), Satmer School.', 'fix'],
+      // Dec 7 client: office texts for center help
+      ['Office', 'Center help: the office gets a text when someone signs in or out at the kiosk, and every morning at 8 AM a text with today\'s schedule: dispatch and center help.', 'Sign in / out: "🏠 Rivka Applegrad signed in for center help at 4:58 PM." and "… signed out of center help at 7:02 PM (2 h 4 min)." Morning: each dispatch shift (time and name) and each center help shift that has people (time, task, names). Shifts with nobody on them are left out. No morning text on Shabbos / Yom Tov, or when nobody is on any shift that day. Both go to the office phones, and can be changed or turned off in Who gets texts.', 'new'],
+      // Dec 7 Yakov Taub ("In center - Can we set up Auto text like the dispatches get before their shift?")
+      ['Office', 'Center help: the reminder text 5 minutes before the shift is sent now.', 'It was built in October but never went out, because of a bug. People on a center help shift now get: "Zeh L\'Zeh: Reminder <name> — <task> at the center starts at <time>. See you soon!" Not on Shabbos, and not in the person\'s quiet times.', 'fix'],
+      // Dec 7 Yakov Taub ("Count")
+      ['Office', 'Drivers → 🔢 Show pickups now also counts food brought to the kiosk with no pickup in the app.', 'These show on the driver\'s profile as "Brought to the kiosk" but were left out of the count (Dov Ber Wigder showed 2, not 3). Pickups confirmed by text ("Did you drop it off?" YES, or DONE) were already counted.', 'fix'],
+      // Dec 7 Yakov Taub ("Bug - dispatcher view")
+      ['Office', 'Dispatchers: 📣 Remind drivers → "Send all currently open pickups" works now.', 'It showed "Dispatcher logins don\'t have group texts. Ask the office." The button was opened to dispatchers on Nov 23, but the server still blocked it. It still shows how many first and asks again before sending.', 'fix'],
+    ],
+  },
+  {
+    liveAt: '2026-12-22T01:26',
+    title: 'Pickup History says who took a driver off',
+    items: [
+      // Dec 4 client: "Who's the office? Could it say which person was logged in?" (re-applied Dec 22)
+      ['Office', 'Pickup History says who took a driver off, with full names.', 'When someone in the office takes a driver off a pickup, History now says "taken off by" and the name of the person who was logged in (before, it said "taken off by the office"). History also shows full last names now, not "Avrumi R.". Older take-offs stay as "the office", since the name wasn\'t saved then.', 'new'],
+    ],
+  },
+  {
+    liveAt: '2026-12-06T09:19',
+    title: 'Marketing replies go to Blasts',
+    items: [
+      // Dec 5 client: marketing blast replies stay out of the portal
+      ['Office', 'Replies to marketing texts no longer come into the portal.', 'When someone answers a marketing text (sent from Blasts in the last 24 hours), the answer goes to the Blasts Inbox, including STOP. Drivers\' texts always stay in the portal. If Blasts can\'t be reached, the text comes into the portal like before.', 'new'],
+    ],
+  },
+  {
+    liveAt: '2026-12-03T19:08',
+    title: 'Pickups per driver; Weekly template Done; no automatic punch-out; the dispatcher\'s name',
+    items: [
+      // Dec 3 Yakov Taub: "even without pressing Done, it is getting saved."
+      ['Office', 'Weekly template: changes in a shift box are kept only when you press Done.', 'Closing the box with the X now puts that shift back as it was (for center help and dispatching). Nothing changes on the real schedule until you press Save….', 'fix'],
+      // Dec 3 client: "Looks like drivers pressed it by mistake - can you set it up that it should never sign out by themselves?"
+      ['Office', 'Center help: someone who forgets to punch out is no longer punched out by the app.', 'At 11 PM the visit is marked "no punch-out" with no time out and 0 hours, so a mistaken punch-in no longer counts as 15 hours. Fix time puts in the real time. This also changes visits from before.', 'change'],
+      // Dec 3 Yakov Taub: "a report of all drivers with the number of pickups they did in the last three months"
+      ['Office', 'Drivers: 🔢 Show pickups — how many pickups each driver did, most first, and ⬇ Download.', 'On Drivers, pick the period next to "Did at least" (last month, this month, last 30 or 90 days), then tap 🔢 Show pickups. Each driver shows "12 pickups" and the list goes from most to fewest. ⬇ Download saves the list (name, number, pickups) for Excel. Pickups count the same way as rewards.', 'new'],
+      // Dec 2 client: "in parentheses it should say the dispatcher's name also"
+      ['Texts', 'When a dispatcher assigns a driver, the texts now also give the dispatcher\'s name.', 'The driver gets "You were assigned to this pickup by the dispatcher (first and last name)." The office text says "(assigned by the dispatcher, first and last name)".', 'change'],
+    ],
+  },
+  {
+    liveAt: '2026-12-02T21:45',
+    title: '"Where do I find…?" in Help; offer times in minutes; "by the dispatcher"',
+    items: [
+      // Dec 2 client: "Turn on the help list"
+      ['Office', 'Help (the ? button) → "🔎 Where do I find…?": short answers to the questions staff ask most, with a "Go there →" button.', 'About 75 questions from real emails and calls: pickups, steady pickups, drivers, dispatch, texts, center help and the kiosk, stores. You only see the ones you can open. The search box in Help searches them too.', 'new'],
+      // Dec 2 Yakov Taub: "it says assigned by the office; it should say assigned by the dispatcher"
+      ['Texts', 'When a dispatcher assigns a driver, the texts now say "by the dispatcher".', 'The driver gets "You were assigned to this pickup by the dispatcher." The office text says "(assigned by the dispatcher)". When the office assigns, it still says "by the office".', 'change'],
+      // Dec 2 Yakov Taub: "there is no need to ask who added as the system can detect it"
+      ['Office', 'New pickup no longer asks "Form submitted by". The app saves the name of whoever is logged in.', 'It shows on the pickup page ("Form by") and in Reports, the same as before. Pickups added by text still say "Text", and store posts still say "Store app". The public one-time pickup page (no login) still asks.', 'change'],
+      // Dec 2 client: "What if they need less than 6?"
+      ['Office', 'New / Edit pickup → "Keep offering to drivers for" → Other…: type hours and minutes, as little as 5 minutes.', 'Before, the lowest was 6 hours, in whole hours only. Now you can type e.g. 45 minutes, or 1 hour 10 minutes, up to 168 hours (one week) after the pickup time.', 'change'],
+    ],
+  },
+  {
+    liveAt: '2026-12-02T15:32',
+    title: 'Pick your own offer times; a shorter Schedule for dispatchers',
+    items: [
+      // Dec 2 Shmuel Rokeach: "Y does dispatching need to see all this?"
+      ['Office', 'My Dispatch → 📅 Schedule shows a dispatcher only what they need: who is on now and next, their own shifts, and the open hours.', 'Before, dispatchers saw the whole week for everyone, the flyer buttons, the Calendar switch, and when a coworker had not signed in yet. Now: Right now (with "I\'m dispatching now"), 🗓️ My shifts for the next 7 days, and 🟧 Open hours (no one on) so they can offer to take one. The office sees the same full week as before.', 'change'],
+      // Dec 2 client: "Make custom option here" (New pickup → more options → Keep offering to drivers for)
+      ['Office', 'New / Edit pickup → "Keep offering to drivers for": new "Other…" choice to type any number of hours.', 'From 6 hours up to 168 (one week) after the pickup time. The 6, 8, 10, 12 and 24 hour choices are the same as before.', 'new'],
+      // Dec 2 client: "Add custom time option" (pickup page → Drivers can take it for)
+      ['Office', 'Pickup page → "Drivers can take it for": new "Pick a time…" button to choose the exact day and time.', 'Next to 1 hour less / 1 hour more / 3 / 6 hours more. Pick the day and time drivers can take it until and press Save (up to a week from the current end).', 'new'],
+    ],
+  },
+  {
+    liveAt: '2026-12-02T00:47',
+    title: 'iPhone: no "update" banner when there is nothing to update',
+    items: [
+      // Dec 2 client (Bites Cafe): "pause this until a certain date"
+      ['Office', '⏸ Put a steady pickup on hold until a date.', 'Pickups → Steady: tap ⏸ On hold on the pickup and pick the date it starts again (1, 2 or 3 months, or any date). The days before that date are cancelled, also the ones with the usual driver on them, and no texts are sent about it. The list shows "On hold until …". On that date it starts again by itself, with the same days, time and drivers. Resume starts it earlier.', 'new'],
+      // Dec 2 client: "Latest version still says update available"
+      ['Drivers', 'iPhone app: the "A new version is available" banner and pop-up only show when the App Store really has a newer version.', 'Before, they showed whenever the website was newer than the iPhone app, even when the App Store had nothing new yet (it had 1.0.47, the same as the phones). Android is the same as before. Note: the iPhones that have 1.0.47 now still have the old check, so they still see the banner until the next iPhone version is in the App Store.', 'fix'],
+    ],
+  },
+  {
+    liveAt: '2026-12-01T09:38',
+    title: 'Dispatchers can use App chat',
+    items: [
+      // Dec 1 Yakov: "Dispatchers can't see App" (Driver messages → App chat said "No drivers linked to a user account yet.")
+      ['Office', 'Dispatchers now see App chat in Driver messages and can answer drivers there.', 'Before, a dispatcher login saw "No drivers linked to a user account yet." Now it shows the same App chat as the office, and a dispatcher\'s answer goes out as the office.', 'fix'],
+    ],
+  },
+  {
+    liveAt: '2026-11-30T14:50',
+    title: 'No more fake "dispatcher group" text alerts',
+    items: [
+      // Nov 30 Yakov: "I rather like it one next to the other, maybe only put the next three days or maybe 4 how much is fitting in"
+      ['Drivers', 'Center help on the driver Home: the days are side by side again, starting today, as many as fit.', 'On a phone that is 3 days next to each other (more on a bigger screen), with no sideways scrolling. ◀ ▶ show the earlier or later days, and Today goes back to today.', 'change'],
+      // Nov 27 client: "this message should always go out when a driver is on the way … regardless of the time at night"
+      ['Office', 'The "A driver is on the way" text to the store or donor now goes out at any hour, also at night.', 'Before, it only went out 8 AM–10 PM, so a donor who posted at midnight never heard that a driver was coming. Shabbos, Yom Tov and "Pause texts" still hold it. The "picked up, thank you" text still only goes out 8 AM–9 PM.', 'change'],
+      // Nov 27 client: "Add button to call"
+      ['Office', 'Driver messages: a 📞 Call button at the top of each conversation.', 'It calls that person through the dispatch line (the same Call box as "Call back"), so you can call right from their texts.', 'new'],
+      // Nov 26 client: "Why not show today" (Golden Taste, set for Mon Nov 23, put back in the queue Nov 26)
+      ['Office', '"Put back in queue" on a pickup from an earlier day now moves it to today.', 'Before, it kept its old date and time (for example Mon Nov 23, 10:00 AM), so it showed in History instead of today. Now it shows today, at the time it was put back.', 'fix'],
+      // Nov 26 client: 102 of 153 "New text" alerts since Nov 23 were not really for the group
+      ['Office', 'Stopped the fake "New text … (to the dispatcher group number)" alerts.', 'The phone system was handing the group texts that were not sent to the group (the office\'s own 363 texts, pickup texts, drivers\' answers). Now only texts really sent to the group number count.', 'fix'],
+    ],
+  },
+  {
+    liveAt: '2026-11-26T12:35',
+    title: 'Call box: right after a call, it no longer says "You are on duty"',
+    items: [
+      // Nov 26 Yakov: "I'm the dispatcher and I don't have the option to call my cell" / "I was not on duty then"
+      ['Office', 'Call box: right after you call someone with "My cell", it no longer says "You are on duty now" and still offers "My cell".', 'For about a minute after such a call, the dispatch line rings your cell. The Call box took that as you being on duty.', 'fix'],
+    ],
+  },
+  {
+    liveAt: '2026-11-26T02:33',
+    title: 'Clearer "Needs more drivers"; "My cell" in the Call box; Dispatcher guide',
+    items: [
+      // Nov 25 Yakov: "I'm the dispatcher and I don't have the option to call my cell"
+      // Nov 26 Yakov: "Maybe set up Sunday, Monday, Tuesday … it'll be hard to scroll"
+      ['Office', 'Driver app view on a computer: Center help now shows one day under the other, like on a phone.', 'Before, the preview squeezed all 7 days side by side. Drivers\' phones already showed it one day under the other.', 'fix'],
+      // Nov 26 client: "click a button and it should email it … download the guide"
+      ['Office', '📖 Dispatcher guide: ⬇ Download PDF and ✉ Email it buttons.', 'Download PDF opens the guide with the logo, ready to save as PDF or print. Email it (office logins) sends it to a volunteer (pick by name, phone or unit #) or to any email you type.', 'new'],
+      // Nov 26 client: new Dispatcher Guide text
+      ['Office', '📖 Dispatcher guide updated with the office\'s new text.', 'Section 4 (Supplier Notifications) and a new end-of-shift step: "Sign out from your shift, and phone." New look: an icon for each section, "Open all", and the end-of-shift steps as a checklist.', 'change'],
+      // Nov 25 client: Bobov Viola (3 drivers, 1 on it) said "No driver 3h late"
+      ['Office', 'A late pickup that has some drivers but needs more now says "Needs 2 more · 3h late", not "No driver 3h late".', 'Same on the pickup page. The line under the driver says "Needs 2 more drivers".', 'fix'],
+      ['Office', 'Call box: when you are on duty, the first choice now says "My cell" with your number.', 'It always rang your cell. Before, it only said "Me (on duty)", so it looked like your cell was missing.', 'fix'],
+    ],
+  },
+  {
+    liveAt: '2026-11-25T15:04',
+    title: 'Shorter sign-up link text; Ask for address on WhatsApp',
+    items: [
+      // Nov 25 Yakov: "can remove this - this is something people usually write in a survey"
+      ['Texts', 'The sign-up link text no longer says "(it takes a few minutes)".', null, 'change'],
+      // Nov 25 client: "It should also send to the WhatsApp people"
+      ['Texts', '📬 Ask for address now also goes on WhatsApp to drivers who chose WhatsApp.', 'Drivers who chose WhatsApp only get it on WhatsApp (a text instead if WhatsApp can\'t reach them). Drivers who chose both get both. Everyone else gets a text from the 363 number. Their WhatsApp answers are read and saved the same way as texts.', 'new'],
+      // Nov 25 client: "make sure it only sends to people who did not reply to it"
+      ['Texts', '📬 Ask for address skips drivers who already answered, even with "Ask again" ticked.', 'Answered = they wrote back after we asked (a pickup reply like "685" or "OK" does not count). The preview says how many were skipped.', 'change'],
+    ],
+  },
+  {
+    liveAt: '2026-11-25T13:52',
+    title: 'Dispatcher group looks like a chat; texts cost less',
+    items: [
+      // Nov 23 client: "if it's close to 160, it should only be 160"
+      ['Texts', 'Texts now go out with a plain dash "-" and straight quotes instead of "—" and curly quotes.', 'One "—" made a whole text cost 2-3 times more (82% of our texts had one). Last month that would have been about 41,950 billed parts instead of about 22,200. Nothing else in the texts changes.', 'change'],
+      ['Texts', 'When the help line at the bottom of a pickup text would push it into an extra part, it is shortened to "Reply the number to take it."', 'The pickup\'s own "Reply 685" is always there. Drivers can still reply INFO or PICKUPS as before.', 'change'],
+      // Nov 23 client: "It's also that bad and looks a little bit messy, a mix of things."
+      // Nov 25 Yakov: "It's not changing my name when I change it in the signature"
+      ['Texts', 'The "Send sign-up link" text now ends with your own My signature.', 'Before, it always ended with your first name and "Zeh L\'Zeh", even after you changed your signature.', 'fix'],
+      // Nov 25 client (Yakov, The Hive / Shlomo Goldenberg): "it gets saved, but it's not applied"
+      ['Stores', 'A regular driver added to a steady pickup is now on its upcoming pickups right away.', 'Before, a driver set as the same driver every day could take up to 15 minutes to show on pickups already on the schedule. Drivers set per day already showed right away.', 'fix'],
+      ['Office', '👥 Dispatcher group is cleaner: the messages look like a chat, and the setup folds away behind "Edit group".', 'Texts from numbers not in the group are hidden behind a small link. Messages sent from a shared office login show as "The office".', 'change', ['dispatch-group-chat']],
+    ],
+  },
+  {
+    liveAt: '2026-11-23T14:09',
+    title: 'Dispatcher group: see if the group number works',
+    items: [
+      // Nov 23 client: "I sent a text. I added 4 people and I did not get it."
+      ['Office', '👥 Dispatcher group now shows when the app last checked the group number and what the phone system answered.', 'Also whether the last text out went through, or why it was refused. This helps find why a group text did not arrive.', 'fix'],
+    ],
+  },
+  {
+    liveAt: '2026-11-23T13:53',
+    title: 'Dispatcher group: a group chat by text',
+    items: [
+      // Nov 23 client: "I want to make a group with dispatchers … I want that I can text from my phone"
+      ['Office', 'New 👥 Dispatcher group: dispatchers (and you) text one number, and everyone in the group gets it.', 'Dispatch settings → 👥 Dispatcher group. Pick a number that is only for the group, tick who is in it, press Confirm group. A text from someone in the group goes to all the others as "Name: message". A text from anyone else goes to the office only. You can also send from the app and see the whole conversation there. On Shabbos and Yom Tov messages wait until it is over.', 'new', ['dispatch-group']],
+    ],
+  },
+  {
+    liveAt: '2026-11-23T13:37',
+    title: 'Two new pickups in one text: both say NEW; every address answer saved',
+    items: [
+      // Nov 23 client (Avi Frank, Sleepy Hollow): "why no see by all ppls msgs" → "Yes, build your suggestion."
+      ['Drivers', 'When two pickups are posted close together and go out in one text, both are marked NEW.', 'Before, only the newest said NEW and the other one sat under "Also still open", so drivers thought it was old and skipped it (Sleepy Hollow on Nov 22). Pickups that were already texted before stay under "Also still open".', 'fix', ['two-new']],
+      // Nov 23 client: "Today's message asking them to update their address did not come from 363."
+      ['Office', 'Ask for address texts that you schedule for later (for example, "Schedule for 8 AM") now also come from the announcements number (845) 363-5323.', 'Before, only "Send now" used that number. Scheduled ones went from the usual pickup-texts number.', 'fix'],
+      // Nov 23 client: "Save all the information from the people ... even if they didn't confirm"
+      ['Office', 'Ask for address: every answer is now understood and saved right away. No more "Reply YES" step.', 'Apartment and unit numbers are kept ("Apt 15B", "Unit 111"). A reply with only the town or ZIP ("Spring Valley NY 10977", "10952") is added to the street we had. A name before the address is skipped. The profile and the application answers both get it. If the driver sends a fix within 2 days, it is updated. When this goes live, all of the Nov 23 answers are read again and saved.', 'fix'],
+      // Nov 23 client (manager email "You can shorten this message")
+      ['Office', 'The "dispatch started / ended" text to managers is shorter: just who ended and who started.', 'The "Ext. 103 calls go to …" line and "Not right? Change it on the Dispatch page" are added only when the calls are NOT going to the person who just started. The office login on the calendar is called "The office" (it said "Zeh").', 'change'],
+      // Nov 23 client (Yakov Taub: "Disacthers dont have this option, only office")
+      ['Office', '📣 Remind drivers: dispatchers can now also pick "Send all currently open pickups".', 'Before, only the office had it. It still shows how many first and asks again before sending.', 'change'],
+    ],
+  },
+  {
+    liveAt: '2026-11-23T02:46',
+    title: 'Mailing labels print on clean lines; tick everyone missing an address',
+    items: [
+      // Nov 23 client: "It needs to do the lines correctly."
+      ['Office', 'Mailing labels: every address prints as street on one line, then "Town, NY ZIP".', 'However the address was typed ("3 Allan dr Monsey ny 10952", "…, Spring Valley, NY, USA"), the label shows it the same clean way. Small letters get capitals.', 'fix'],
+      // Nov 23 client: "Why is it showing these names by not complete address?"
+      ['Office', '"Missing full address" no longer lists drivers whose address is complete but typed without commas.', 'An address counts as full when it has a house number and street, town, state and ZIP. The labels page uses the same rule for its "check before mailing" names.', 'fix'],
+      // Nov 23 client: "there should be a button to check all … people who need address fixes"
+      ['Office', 'Ask for address: one tap ticks every driver missing a full address.', 'On Drivers, tap 📬 Ask for address, then "Tick all N drivers missing a full address", then Send.', 'new', ['address-pick']],
+      // Nov 23 client: "it should update the application when they reply"
+      ['Office', 'When a driver texts YES to the address check, the new address is saved on the profile and in their application answers.', '', 'change'],
+      // Nov 23 client: "Can I make it come from the 363 number? It should even say it will come from the announcements number."
+      ['Office', 'Ask for address texts now come from the announcements number, (845) 363-5323. The window says so before you send.', 'Drivers\' replies to that number are checked and saved the same way, and show in Driver messages. If that number can\'t send at the moment, the texts go from the usual pickup-texts number and the window says that instead.', 'change', ['address-from']],
+    ],
+  },
+  {
+    liveAt: '2026-11-23T00:55',
+    title: 'Drivers who did N pickups last month; full mailing address on sign-up',
+    items: [
+      // Nov 23 Yakov: "A way to print only drivers who did, for example, 4 last month." / "Like check all..."
+      ['Office', 'Drivers list: show only drivers who did at least N pickups last month, then Tick all.', 'On Drivers, the new line "Did at least __ pickups" lets you pick a number and a period (last month, this month, last 30 or 90 days). The list shows only those drivers. Tap "Tick all" to tick them, then use Mailing labels, Phone list, Make name tags or Export. Pickups count the same way as rewards.', 'new', ['min-done-filter']],
+      // Nov 23 client: "a button to send out a text … we're updating our mailing list" + "match it to a Google address and say, is this correct?"
+      ['Office', 'Drivers: 📭 Missing full address + 📬 Ask for address by text.', 'On Drivers, tap 📭 Missing full address, then Tick all, then 📬 Ask for address. Each driver gets: "Hi (name), this is Zeh L\'Zeh. We\'re updating our mailing list…" with what we have and a request for the full address. Drivers who already have a full address are never texted. When a driver replies with an address, the app looks it up and texts back "Is this your correct mailing address? … Reply YES to save it". YES saves it on their profile. The same window shows who was asked: saved, checking, or no reply yet.', 'new', ['address-ask']],
+      // Nov 23 Yakov: "it should be required to put in an application the full address"
+      ['Drivers', 'The sign-up form now asks for the full mailing address: street, town, state and ZIP, all required.', 'Picking an address from the suggestions fills in the town and state for you; the ZIP must be typed. The same goes for drivers updating their answers in the app, so missing addresses get filled in over time.', 'change', ['full-address']],
+    ],
+  },
+  {
+    liveAt: '2026-11-23T00:08',
+    title: 'Chat texts setting; office people by name in Driver messages',
+    items: [
+      // Nov 22 Yakov: "Is there a way to keep this as a credit for the driver even if it was canceled?"
+      ['Office', 'A cancelled pickup can still count for the driver who was on the way.', 'Open the cancelled pickup. Under the red Cancelled line, each driver who was on it has a button: "Count it for (name)". Tap it and it counts as a done pickup for that driver: in their History ("Counted · cancelled on the way"), their Done number and their rewards. The pickup stays cancelled and nobody gets a text. Tapped by mistake? Tap Undo.', 'new', ['cancel-credit']],
+      // Nov 22 client: "why doesn't it say her name and only her phone number?"
+      ['Office', 'Driver messages now shows office people by name, like "Yitty Steinmetz (office)".', 'Before, a conversation showed a name only when the number was a driver\'s; an office login\'s number showed as just the number. Now it shows the office person\'s name with (office), in the list and at the top of the conversation. You can also search by that name.', 'fix', []],
+      // Nov 22 client: Yitty's phone got a text copy of every App chat message to the office; nobody chose that
+      ['Office', 'App chat to the office no longer texts every office login. It\'s a setting now.', 'Before, when someone wrote to the office in App chat, every office login that had a phone number also got a text copy (Yitty Steinmetz and Shmueli Rokeach did). Now everyone still sees the message in the app and gets the app notification, but a text copy only goes to people with 💬 Chat texts: On, in Admin → Admin users. It starts On only for admins who have a phone number (Shmueli Rokeach keeps getting them, as before) and Off for everyone else (Yitty Steinmetz stops).', 'change', ['office-chat-texts']],
+    ],
+  },
+  {
+    liveAt: '2026-11-22T02:56',
+    title: 'Remove a driver asks if we still need one; Center help calendar for drivers',
+    items: [
+      // Nov 22 client: "when we remove a driver, it should ask, do we still need another driver?"
+      ['Office', 'Remove a driver now asks: "Do we still need another driver?"', 'After you remove a driver (on the pickup page, the Live Board card, or Assign driver), the app asks. On a pickup that is still open: Yes = it goes out to drivers again as a new pickup (as before). No = nothing is texted, and it needs one driver less (2 drivers → 1). On a pickup that is Done or on an earlier day: Yes = a new pickup opens for today, filled in like this one, for 1 driver; check the time, save, and it goes out to drivers as new. No = nothing more happens.', 'new', ['remove-still-need']],
+      // Nov 20 Yakov (Golden Taste): "Trying to remove this driver… its not removing"
+      ['Office', 'A Done pickup: you can now remove a driver who never came.', 'On a pickup that is already Done (another driver checked in at the kiosk), a driver who did not check in now says "Didn\'t check in" (it said Not at the kiosk yet) and has a Remove button. Remove takes him off quietly: no texts go out, and the pickup stays Done (the food already came in, so it does not open again). Before, Remove was hidden on a Done pickup.', 'fix', ['remove-no-show-done']],
+      // Nov 20 Yakov: drivers read the button as "do you want to give it back?"
+      ['Drivers', 'The "I can\'t make it" button is gone from the driver\'s pickup page; now it says to chat or call the dispatcher.', 'After taking a pickup, drivers no longer see a red I can\'t make it button. In its place: "Need anything? Chat with the dispatcher below, or call anytime." with a 📞 Call dispatcher button that calls (845) 363-5323 and dials ext. 103 for them. Texting the pickup code and CANCEL (like "1234 CANCEL") still works, and the dispatcher gets the alert as always. Decline (a pickup the office put a driver on, not yet accepted) stays.', 'change', ['no-cant-make-it']],
+      // Nov 20 Yakov: "Can you change this to a calendar style? like we see it"
+      ['Drivers', 'Center help on the driver Home is now a week calendar, like the office sees it.', 'Before it was a list of the next shifts. Now it is the same week calendar as Center Help in the office: ◀ Today ▶ to change the week, each day under the other, and on each shift the time, the kind of help, Open or Assigned, and how many signed up ("1 of 3"). Sign up is right on the card; Signed up ✓ cancels your spot (it asks first). Full shifts say Full. Drivers see only how many signed up, not who. It shows only when there is center help coming up.', 'change', ['center-help-calendar']],
+      // Nov 19 client: "How come I didn't get a message today at 8 o'clock when the shift finished?"
+      ['Office', 'Fixed: the "… ended dispatch" text didn\'t come when the dispatcher hadn\'t used the app for a while before the end.', 'This morning the 4–8 AM dispatcher last opened the app at 4:54 AM. After 8 the app counted the shift as ending at 4:54, so the 8:00 text was skipped. Now it comes at 8:00 (unless they really signed out early and that text already went out).', 'fix', ['dispatch-shift-end-text']],
+    ],
+  },
+  {
+    liveAt: '2026-11-19T01:38',
+    title: 'Dispatchers: one sign-in, switch to the driver app; end-of-shift text says until when; nicer urgent text',
+    items: [
+      // Nov 19 client: "It doesn't sound nice. We need to make it nicer with a very strong request."
+      ['Texts', 'The 90-minute "still no driver" text is friendlier, with a strong ask.', 'Now: "Zeh L\'Zeh needs your help! Food at … (2 PM) still has no driver after 90 minutes. If no one picks it up, it\'ll go to waste. Could you please take it? Even a quick trip makes a big difference. Reply 376 to take it, or "376 INFO" for details. Thank you!" For a delivery: "A family is counting on it."', 'change'],
+      // Nov 19 client: full last names (Kiosk Activity showed "Shmueli R.")
+      // Nov 19 client: "we updated the label and it prints differently, but in the history I don't see the new print."
+      ['Kiosk', 'Kiosk Activity → Printed labels now shows the label exactly as it printed, and the driver\'s full name.', 'The picture is drawn from what was sent to the printer: store, date, driver, accepted / drop-off times, kind, container, count and the QR code. Older prints show the same way.', 'fix', ['print-log-sent']],
+      // Nov 18 client: "It should say who it's going to next until what time ... the backup until 4 a.m."
+      ['Office', 'The text when a dispatcher shift ends now says until when the calls go to the backup cell, and who starts next.', 'Example at 11 PM: "Ext. 103 calls go to the backup cell (…) until 4:00 AM tomorrow, when … starts." The bell note says the same.', 'change', ['dispatch-shift-end-text']],
+      // Nov 18 client: "a dispatcher can switch back and forth from dispatcher mode to driver mode" without signing out.
+      ['Office', 'A dispatcher who also drives no longer gets "Sign in as: Driver / Dispatcher" when signing in with a code. It goes straight to the dispatcher login.', 'To switch, tap "View: Dispatcher ▾" at the top and pick 🚗 Driver. The driver app opens with a yellow bar on top: "Back to dispatcher view". No signing out.', 'change', ['dispatcher-view-switch']],
+    ],
+  },
+  {
+    liveAt: '2026-11-18T02:18',
+    title: 'Kiosk: guests can get a sign-up link; driver app: Member directory',
+    items: [
+      // Nov 18 client + Yakov: "Just Phone numbers and Unit numbers. Think this is common." Client: everyone shown, can hide.
+      ['Drivers', 'New: 👥 Member directory on the driver Home page: every active volunteer\'s full name, unit # and cell, with 📞 Call and 💬 Text.', 'Search by name or unit #. Everyone is listed; a driver who doesn\'t want to be listed turns off "Show me in the directory" at the top. Note at the bottom: "Please use these numbers only for Zeh L\'Zeh." Note: the phone apps get this button after Sholo publishes a new app version; the web app has it right away.', 'new', ['driver-directory-btn', 'driver-directory']],
+      // Nov 18 Yakov: "Maybe it should say When finishing, wants to join? Press to send you a sign-up link."
+      ['Kiosk', 'New: when a guest (no code) finishes a drop-off, the thank-you screen asks "Want to join us as a volunteer?" with "📲 Text me a sign-up link".', 'One tap texts the volunteer sign-up form to the phone they typed (if they skipped the phone, they type it there). It says "✅ Sent! Check your phone". Drivers who signed in with their code don\'t see it.', 'new', ['kiosk-join', 'kiosk-join-sent']],
+    ],
+  },
+  {
+    liveAt: '2026-11-18T00:04',
+    title: 'Pickups with 2 drivers: who checked in at the kiosk; Text box at night',
+    items: [
+      // Nov 17 client: "when there's two drivers and one's at a kiosk, it's unclear. It should show one of two drivers at a kiosk"
+      ['Office', 'A pickup with 2 drivers now shows "1 of 2 checked in at the kiosk", and each driver says "✓ Checked in at the kiosk" or "Not at the kiosk yet".', 'Before, one driver said "Done" and the other "Driver confirmed", so it wasn\'t clear who brought the food in.', 'change', ['pickup-two-drivers-kiosk']],
+      // Nov 17 client: "I pressed the text button a few times. It didn't do anything."
+      ['Office', 'Fix: Text driver on a pickup did nothing after 10 PM.', 'Late at night the app asks "Send now, or schedule it?", but that question opened behind the pickup window, so Send looked dead. Nothing was sent. Now the question shows on top.', 'fix'],
+    ],
+  },
+  {
+    liveAt: '2026-11-17T09:39',
+    title: 'Dispatch: calls follow the schedule (only admins can change it); full names',
+    items: [
+      // Nov 17 client: "The call should always go to the backup cell, and he should not have access to do that"
+      ['Office', 'Only admins can move the dispatch calls by hand now. Dispatchers no longer see "📲 I\'m dispatching now" or "Turn forwarding off".', 'The calls go by the schedule: to the dispatcher on shift, and to the backup cell when nobody is on. A dispatcher can\'t send them to their own cell or turn forwarding off anymore. A pick a dispatcher made before this is dropped, and the line goes back to the schedule within a minute.', 'change'],
+      // Nov 17 client: "Wrong" - Yermia's 4-8 AM shift ended but ext. 103 stayed on his cell until 7 PM
+      ['Office', 'Fix: "Send the calls to me" during a shift now ends when that shift ends.', 'Before, a hand pick lasted until the NEXT shift started. On Nov 17 Yermia Halberstam tapped it at 5 AM during his 4 to 8 AM shift, so the calls stayed on his cell until 7 PM. Now it ends at 8 AM, and the line goes back to the schedule (or the backup cell).', 'fix'],
+      // Nov 17 client: "I don't like initials for the last name ... all over"
+      ['Office', 'Dispatch names show the full last name (Yermia Halberstam, not Yermia H.).', 'In the dispatch schedule, the calls notes and the shift start/end texts to the managers.', 'change'],
+    ],
+  },
+  {
+    liveAt: '2026-11-17T04:38',
+    title: 'Missed calls and call recordings work again',
+    items: [
+      // Nov 17 client: "it's not showing us missed calls"
+      // Nov 17 client: "We did used to have recordings"
+      ['Office', 'Fix: ▶ Listen plays call recordings again.', 'Reliable renamed the way the app asks for a recording, so every ▶ Listen said "No recording". The app now uses the new way (and the old one as a backup). For a call forwarded to a dispatcher\'s cell (two parts in the phone system), it also tries the other part. Calls saved while still going on now get their real talk time when they finish.', 'fix', ['calls-missed-back']],
+      ['Office', 'Fix: Calls history stopped showing new calls (missed ones too) after Nov 16, 10:23 PM.', 'The app reads the phone system\'s call history every 30 seconds and kept only calls "newer" than the last one it saved, going by the phone system\'s call number. Those numbers don\'t always go up, so new calls were skipped. Now every call it hasn\'t saved yet is kept, so the missed calls since then come back too.', 'fix', ['calls-missed-back']],
+    ],
+  },
+  {
+    liveAt: '2026-11-17T04:20',
+    title: 'Live Board: "Signed in" when the calls go to someone else',
+    items: [
+      // Nov 17 client: "make a dispatcher shift needed schedule … a picture of someone answering the phone … cross out the covered times"
+      ['Office', 'New: a "Dispatching Schedule" flyer. Dispatch → 📅 Schedule → ⬇ Dispatching schedule flyer: This week / Next week.', 'A picture to send or print: a dispatcher on the desk phone (with a photo of the center on the wall and the real New pickup form on the screen), then the week as a grid, early morning to night. Taken shifts are crossed out with the dispatcher\'s initials; open ones say NEEDED in orange. At the bottom: "Thanks for your interest! Please reach out if you would like to take a shift. Shifts can be customized: you can take just part of the hours, too."', 'new', ['dispatch-flyer', 'dispatch-flyer-btn']],
+      // Nov 17 client: 3 AM the Live Board said "On duty: Avrum" but ext. 103 was on the backup cell
+      ['Office', 'The Live Board now says "Signed in: <name> · 📞 Calls go to …" when the dispatcher with the portal open isn\'t the one getting ext. 103 calls.', 'A dispatcher with the portal open counts as on duty, but the calls follow the schedule. At night, for example, it shows who is still signed in and that the calls go to the backup cell. When that dispatcher does get the calls, it still says "🟢 On duty".', 'new', ['onduty-signed-in', 'onduty-gets-calls']],
+    ],
+  },
+  {
+    liveAt: '2026-11-17T02:59',
+    title: 'Dispatch line: switches on time, and a warning if it doesn\'t',
+    items: [
+      // Nov 17 client: Nechy's shift ended 11 PM but ext. 103 stayed on her phone until 1:19 AM
+      ['Office', 'Fix: the dispatch line (ext. 103) could stay on a dispatcher\'s phone after their shift ended.', 'On Nov 16 the job that switches the line got stuck at about 10:30 PM, so calls kept ringing Nechy until 1:19 AM. Now a stuck step gives up after 45 seconds and the next try starts fresh, and the line switch runs first.', 'fix', ['line-late']],
+      ['Office', 'New: if the line should have switched and 5 minutes later it still hasn\'t, the admins get a bell note and a text.', 'Same people as the shift start / end texts. Once a day for each case.', 'new', ['line-late']],
+    ],
+  },
+  {
+    liveAt: '2026-11-17T02:30',
+    title: 'Driver app: Announcements, Feedback, and directions to the center after a pickup',
+    items: [
+      // Nov 17 client: volunteer wish list ("build all of them")
+      ['Drivers', 'New on Home: 📣 Announcements. The messages the office sent you, newest first, with a red dot for new ones.', 'Shows the Other SMS announcements each driver got in the last 90 days (they still go out by text, WhatsApp or app notification too).', 'new', ['driver-home-extras', 'driver-announcements']],
+      ['Drivers', 'New on Home: 💬 Feedback. Drivers send an idea or a problem straight to the office.', 'It lands in Tasks & follow-ups → Bug reports with their name and phone (so 💬 Text them works), and admins get the usual alert. Up to 5 an hour per driver.', 'new', ['driver-feedback']],
+      // Nov 17 Yakov: "one place it came in and one not"
+      ['Office', 'A driver\'s Overview now counts food they brought to the kiosk from places with no pickup in the app, same as History.', 'Before, History showed them ("Brought to the kiosk") but Overview said 0 Completed and "Not started". Now they count in Completed, Last completed pickup, Usual stores, Days they drive and At a glance.', 'fix', ['driver-overview-kiosk']],
+      ['Drivers', 'New: after "I picked it up", a pop-up with one big 🧭 Directions button to the center (or the family, for a delivery).', "Phones don't let an app open Maps by itself, so it's one tap.", 'new', ['driver-directions']],
+    ],
+  },
+  {
+    liveAt: '2026-11-17T01:15',
+    title: 'Remind drivers by text, WhatsApp and app; office-assigned drivers get a text; an Open door button',
+    items: [
+      // Nov 16 client: "a button we can press to open the door"
+      ['Office', 'New: a “🚪 Open door” button at the top of the app opens the front door (Akuvox).', 'Set it up in Admin \u2192 Dispatch settings \u2192 Phone system \u2192 🚪 Front door: the door\u2019s address, the “Open Relay via HTTP” username and password, the relay, and who gets the button (the office, or the office and dispatchers). Then tap On, and “Test: open the door”. It works on the office network: from computers at the office, and from the app on the office Wi-Fi. Every open is saved with who and when (“Opened lately”).', 'new', ['door-settings']],
+      ['Office', 'New: when someone rings the doorbell, a pop-up “Someone is at the door” shows in the app, with 🚪 Open door.', 'Same pop-up, sound and phone alert as other office alerts. To turn it on: in the door unit’s settings, Action URL, paste the link shown under 🔔 Doorbell pop-up on the Front door card, for the Make Call event.', 'new', ['door-ring-popup']],
+      // Nov 16 client: "remind drivers open pickups … text, WhatsApp, and push … in their settings … push only on new pickups, or also when the office is saying a pickup is still needed"
+      ['Office', 'The Live Board button "Text drivers" is now "📣 Remind drivers", and it also sends an app notification.', 'It still sends the text and WhatsApp as before, for this pickup or for every open pickup. Now drivers with the app also get a notification: "Pickup still needed" with the pickup. New pickups send "New pickup" to everyone with app notifications on.', 'change', ['remind-drivers']],
+      ['Drivers', 'New setting: app notifications for new pickups only, or also for reminders from the office.', 'Settings \u2192 How we reach you: under 📱 App notifications, pick "New pickups only" (the start) or "New pickups and reminders from the office". The office can set it on the driver\u2019s card too.', 'new', ['push-reminders-setting']],
+      // Nov 16 client: "when the office assign someone to a pickup, they should get the text message with the information"
+      // Nov 17 Yakov: "Useful to be able to download mailing stickers, phone number list, filter volunteers"
+      ['Office', 'New on Drivers: 🏷 Mailing labels and 📞 Phone list.', 'Both use the drivers the list shows (pick Active, Inactive or other status chips, a role like Steady or Lakewood, or a search), or only the ones you ticked. 🏷 Mailing labels opens a page of labels with name and address, for Avery 5160 / 8160 sheets (30 per sheet). Print at 100%. On top it names anyone with no address (left out), and addresses with no town or zip, so you can fix them first. 📞 Phone list downloads a file for Excel: name, unit #, phone and status, by last name.', 'new', ['volunteer-list-buttons', 'mailing-labels']],
+      // Nov 16 client: Golden Taste was posted Thursday for Monday; on Monday nobody got it again
+      ['Texts', 'New: at 9 AM, a pickup for today that was texted on an earlier day and still needs a driver goes out again.', 'For a pickup posted days ahead, or moved to another day: on its day at 9 AM it goes again by text, WhatsApp and app notification, to the same drivers as any pickup text, with the other open pickups under it. Before, on its day it went only to drivers coming off their quiet time. Pickups before 9:00 go in the 8 AM text, as before. Once a day; never on Shabbos or Yom Tov.', 'new', ['morning-of-text']],
+      ['Texts', 'New: when the office adds a driver to a pickup, the driver gets a text with the details.', 'The Assign box says so at the top, and after you pick a driver it says "… is on it and got a text" (or that their texts are off). The text says "You were assigned to this pickup by the office." then the same details a driver gets when they take a pickup: the store and address, the time, the contact and phone, access and what to pick up (for a delivery: the family\u2019s address and phone). Not sent to a driver whose texts are off, and never on Shabbos or Yom Tov.', 'new', ['office-assign-text', 'assign-text-note']],
+    ],
+  },
+  {
+    liveAt: '2026-11-15T23:17',
+    title: 'Dispatchers get a text when they forget to sign in, and a weekly admin newsletter',
+    items: [
+      // Nov 15 client: "whichever names we have saved already … have them saved as a contact" in Reliable
+      ['Office', 'New: our names go into Reliable as contacts, so calls and texts in Reliable show who it is.', 'Admin \u2192 Dispatch settings \u2192 Phone system \u2192 📇 Our names in Reliable. Pick the Reliable phonebook and tap On. Drivers, dispatchers, office, stores and families with a phone go in, named like "Yoel Cohen, volunteer #42" or "The Hive, store". Once a day it sends new people and changed names or phones; Send now sends at once. A number you already have in Reliable is never changed, nothing is ever deleted, and the office\u2019s own numbers are left out.', 'new', ['pbx-contacts']],
+      // Nov 15 client: "a weekly admin newsletter by email"
+      ['Office', 'New: a weekly admin newsletter by email, every Motzei Shabbos 1 hour after Shabbos ends.', 'Messaging \u2192 Emails \u2192 Weekly admin newsletter. Type the email addresses, tap On. The Zeh L\u2019Zeh logo on top, then the number of pickups rescued, miles driven (about Monsey to Boston), pickups since we started and covered on time. Shout-outs (driver of the week, milestones, weeks in a row, new drivers, rewards earned), fun facts (busiest day, late night, top store), who dispatched (hours and calls answered), then Needs attention (fewer pickups, missed, shifts nobody signed in for, who went quiet). At the bottom: \u201cWe would like to thank everyone who helped this happen.\u201d No emojis. \u201cSee this week\u2019s\u201d shows it, \u201cSend now\u201d sends it at once.', 'new', ['admin-newsletter']],
+      // Nov 15 client: "they should get a text message to please sign in and click on dispatching now"
+      ['Texts', 'A dispatcher who hasn\'t signed in 10 minutes into their shift gets a text asking them to.', 'The text says: "Hi …, your dispatch shift started at 12 PM. Please sign in to the Zeh L\'Zeh app and tap \u201cI\'m dispatching now\u201d so we know you\'re here. Thank you!" It goes once per shift, and only if they are still not on duty. Not on Shabbos or Yom Tov, and not to someone whose texts are off.', 'new', ['dispatch-signin-text']],
+      ['Office', 'Fixed: Remove driver on a Live Board card said "invalid id".', 'It now takes the driver off like the pickup page does.', 'fix'],
+      // Nov 15 Yakov: "25 mile to All fresh"
+      ['Drivers', 'Fixed: a typo in typed-in miles no longer counts.', 'Before miles were automatic, drivers typed "How far did you drive?". A typed number over 10 miles and more than 10 times the real route is now replaced by the route, e.g. 25 mi to All Fresh became 1.5 mi. Only one trip had this.', 'fix', ['miles-typo-fixed']],
+    ],
+  },
+  {
+    liveAt: '2026-11-13T14:13',
+    title: 'Remove a driver from the pickup page or the Live Board',
+    items: [
+      // Nov 13 client: "put it on the live board card too"
+      ['Office', 'Live Board cards have a Remove driver button.', 'It shows when a driver is on the pickup. With one driver it asks "Remove … from this pickup?" and takes them off; with two or more it opens the driver list so you can tap the X next to the one to remove. The driver gets a text that they\'re off it, and the pickup is texted to drivers again if it now needs one.', 'new', ['card-remove-driver']],
+      // Nov 13 Yakov: "how do i remove a driver?"
+      ['Office', 'The pickup page has a Remove button next to each driver.', 'Open a pickup and tap Remove next to the driver\'s name. It asks first. The driver gets a text that they\'re off it, and if the pickup now needs a driver it is texted to drivers again as new. Before, you could only do this from the Assign driver list, which a covered pickup didn\'t show.', 'new', ['pickup-remove-driver']],
+    ],
+  },
+  {
+    liveAt: '2026-11-13T13:05',
+    title: 'Driver history: kiosk drop-offs count',
+    items: [
+      // Nov 13 client: "He printed multiple stickers, but on his history, it says Zero"
+      ['Drivers', 'A driver\'s History now shows food they brought to the kiosk from places that had no pickup in the app.', 'When a driver picks up from an address or store that isn\'t a pickup in the app (an on-the-fly stop) and checks it in at the kiosk, there was no pickup to count, so History said 0. Now each of those kiosk drop-offs shows in History, marked "Brought to the kiosk", and counts under Done.', 'fix', ['driver-history-kiosk']],
+    ],
+  },
+  {
+    liveAt: '2026-11-13T03:46',
+    title: 'Office texts: earlier texts always show',
+    items: [
+      // Nov 13 client: "it said there's no conversation with him, and then it popped up after"
+      ['Texts', 'Opening someone\'s office-number texts now always shows the earlier texts.', 'Sometimes the window said "No texts with this number yet" even though we had texted them, mostly right after an update went live. The app now saves which conversation goes with each number, so the earlier texts show right away. If it still can\'t tell, it looks through the newest 100 conversations too.', 'fix', ['texts-tabs-thread']],
+    ],
+  },
+  {
+    liveAt: '2026-11-12T21:10',
+    title: 'Announcement replies: only real replies',
+    items: [
+      // Nov 12 client: "They're not all replies"
+      ['Texts', 'Past announcements and Group messages now show only real replies.', 'Before, the replies list showed everything a person texted in the next 2 days, like PICKUPS or answers to a pickup text. Now it leaves out words like PICKUPS, 347, STOP and HELP, and anything a person sent after we texted them about something else (a pickup text, the pickups list). A quick back-and-forth with the office right after their reply still shows. The Nov 9 pallet message now shows 3 replies instead of 28.', 'fix', ['ann-replies-real']],
+    ],
+  },
+  {
+    liveAt: '2026-11-12T20:39',
+    title: 'Announcements from the office number',
+    items: [
+      // Nov 12 client: text the admins when someone replies
+      ['Texts', 'When someone replies to a text we sent from the office number, the admins get a text about it.', 'The text says who replied and what they wrote, so you can answer in Dispatch → Texts. It goes only for replies: someone the office number texted in the last 7 days (one-on-one or a group message). A brand-new text from someone we did not text does not send one. It goes to the same people who get the dispatcher start and end texts, and never on Shabbos or Yom Tov.', 'new', ['reply-admin-text']],
+      // Nov 12 client: personal texts and group messages apart
+      ['Office', 'Dispatch → Texts has two tabs: 💬 Personal texts and 📣 Group messages.', 'Personal texts are your one-on-one conversations from the office number. Group messages are texts sent to many people at once from Messaging → Other SMS; each one says which number it went from (the office number or the pickup texting number) and who replied. Inside a person\'s conversation, a group message is marked "📣 Group message". People who only got a group message and didn\'t reply are listed under Group messages, not Personal.', 'new', ['texts-tabs-personal', 'texts-tabs-group', 'texts-tabs-thread']],
+      // Nov 12 client: "Remove these"
+      ['Office', 'Driver messages → Texts: the top of the list is simpler.', 'The "Show automated" and "Show shop msgs" tick boxes and the orange "NEW" count are gone. The list still shows all driver texts, with automated ones included, and new messages are still marked with an orange dot on each conversation.', 'change', ['texts-header-clean']],
+      // Nov 12 client: "Can we have a way to see if they respond to this number? Also to see prev announcements"
+      ['Office', 'Messaging → Other SMS → 📣 Past announcements: every announcement of the last 90 days, and who replied.', 'Tap Show to see them, newest first: when it went out, who sent it, the message, and how it went out (office number, text, WhatsApp, app). Tap one to see the replies: who texted back, when, and the words, with 💬 Reply. Replies count from when it went out until the next announcement. A reply that is just a pickup number (like "347") is not counted.', 'new', ['past-announcements']],
+      // Nov 12 client
+      ['Texts', 'Announcements you send from Messaging → Other SMS now come from the office number, (845) 363-5323.', 'This is for Other SMS texts to everyone or a group, sent now or scheduled. Pickup SMS, shift reminders and thank-you texts did not change. The phone system sends about 30 a minute, so 100 people take about 4 minutes. Replies show in Dispatch → Texts. If the phone system can\'t send one, it goes from the usual texting number instead. Pickup texts did not change: they still go out right away from the usual number.', 'change', ['ann-office']],
+    ],
+  },
+  {
+    liveAt: '2026-11-11T22:44',
+    title: "What's new: shorter page",
+    items: [
+      // Nov 11 client
+      ['Office', 'What\'s new no longer has the "Go-live dates" table at the top.', 'It repeated the list below. Each update still shows the day it went live.', 'change', ['whats-new-shorter']],
+    ],
+  },
+  {
+    liveAt: '2026-11-11T20:16',
+    title: "Close-out: driver went, food wasn't ready",
+    items: [
+      // Nov 11 client
+      ['Office', "Close-out → ✗ Missed has a new reason: Driver went, food wasn't ready.", "The pickup counts as no food in the reports, but the driver's trip counts as done for the ice cream / gas rewards. Office only; drivers don't see it.", 'change', ['closeout-not-ready']],
+    ],
+  },
+  {
+    liveAt: '2026-11-11T17:21',
+    title: 'Map: tap a driver to call or text',
+    items: [
+      // Nov 11 client
+      ['Office', 'Tapping a driver on the map now opens a small box with their status, 📞 Call and 💬 Text. It no longer opens their profile.', 'A text is only sent when you press Send.', 'change', ['map-driver-card']],
+    ],
+  },
+  {
+    liveAt: '2026-11-11T16:47',
+    title: 'Map: driver status + find a driver near a pickup',
+    items: [
+      // Nov 11 client
+      ['Office', 'Drivers show on the map at their home (🚗 = where their phone is now). Hover one to see their status today: Free today, Has a pickup at 5 PM, On a pickup now, Away until…, Quiet hours now.', 'The ring color says it too: green free, blue busy, purple quiet, gray away. Tap a driver to open them. Before, it said things like "Hershy Breuer · 129779 min ago".', 'change', ['map-driver-status']],
+      ['Office', 'Tap a red pickup on the map, then 🔎 Find a driver near here: the closest free drivers, best first, with 📞 Call and 💬 Text.', 'Nothing is sent until you press Send.', 'change', ['map-find-driver']],
+    ],
+  },
+  {
+    liveAt: '2026-11-11T12:33',
+    title: 'WhatsApp comes back after 1 hour',
+    items: [
+      // Nov 11 client
+      ['Texts', 'If a WhatsApp fails, we try WhatsApp again after 1 hour (it was 24 hours).', 'On Nov 10 at 3 PM the WhatsApp phone failed for a few minutes, and that stopped WhatsApp for a whole day for some people. Texts still go out in the meantime.'],
+    ],
+  },
+  {
+    liveAt: '2026-11-11T11:25',
+    title: 'Backup cell shown by name',
+    items: [
+      // Nov 11 client
+      ['Office', 'When nobody is on duty, the Live Board says where calls go, for example the backup cell (SR, ends in 5777).', 'The Dispatch page and the Call box say it the same way. Only the initials and the last 4 digits are shown.', 'change', ['bf-bk-live', 'bf-bk-dispatch']],
+    ],
+  },
+  {
+    liveAt: '2026-11-11T00:48',
+    title: 'Put on now ends at the next shift',
+    items: [
+      // Nov 10 client
+      ['Office', 'Put someone on now only lasts until the next shift.', 'Then the calendar takes over again. It asks you to confirm first. The Until I stop it choice is gone.', 'change', ['bf-route-confirm']],
+      ['Office', 'Admins get a message when someone is put on now, saying where ext. 103 calls go.', 'It says who gets the calls and until when. It also says if the calendar has someone else on.'],
+      // Nov 11 client
+      ['Office', 'Test pickups no longer show in Food still there? on the Live Board.', 'A test delivery for Hindy Spira showed as expired with no driver, although the real delivery was done.'],
+      ['Office', 'Call button: the box now says the first phone will show the person you are calling as the caller.', 'That is normal: it is this call, not them calling in. They see the office number. If nobody picks up, they are not called.', 'change', ['bf-callfirst-on-duty']],
+      ['Office', 'Call button calls no longer show up as missed calls or pop-ups.', 'The first ring showed their number, so the app thought they called in. Those rings are now known as our own calls.'],
+      ['Texts', 'Admins get a text when each dispatcher shift starts and ends.', 'It says who started or ended, and where ext. 103 calls go now. It goes to the same people who get the no-driver texts. No texts on Shabbos and Yom Tov.'],
+    ],
+  },
+  {
+    liveAt: '2026-11-10T18:59',
+    title: 'Archived drivers hidden, pickup history fix',
+    items: [
+      // Nov 10 Yakov
+      ['Office', 'Archived drivers are hidden from the Drivers list.', 'Dispatchers never see them. The office can tap Show archived next to the count (or pick the Archived status) to see them.'],
+      // Nov 10 client
+      ['Office', 'Pickup history no longer says a driver gave it back when he finished it.', 'When a driver pressed Done, the history showed Marked done and then gave it back at the same minute. Finishing is no longer shown as a give-back.'],
+    ],
+  },
+  {
+    liveAt: '2026-11-10T15:31',
+    title: 'Only needs 1 driver now stays',
+    items: [
+      // Nov 10 owner: 'I clicked that it only needs one. It turned green. I came back an hour later, and it was the same as before.'
+      ['Office', '✓ Only needs N drivers stays the way you set it.', 'On a steady pickup with two drivers on its list (like Yoffee), the system kept putting Drivers needed back up to 2 every few minutes, even after you pressed Only needs 1, and even when the usual driver was off that day. Now, once you set it, it stays. A driver who is off that day also no longer counts.', 'fix'],
+    ],
+  },
+  {
+    liveAt: '2026-11-10T12:53',
+    title: 'Clearer send button, and places picked up from',
+    items: [
+      // Nov 10 client: "it should be clear that it's not sending out"
+      // Nov 10 Yakov: "Please add an option to TAGged drivers - should be able to use it all over"
+      ['Office', '🏷️ Send to tagged drivers.', 'In Messaging → Compose (Pickup SMS and Other SMS) there is a new Tagged drivers button, and the Text pickup to drivers window has the same row. Tap a tag (On the fly, Steady, In center, Dispatcher, Goes to Lakewood, Goes to Fallsburg) to tick everyone with that tag at once; tap it again to untick them. You can still tick or untick single people after. Each name now shows its tags.', 'new', ['bf-tags-compose']],
+      // Nov 10 Yakov: "I have more than 5 stores"
+      ['Drivers', '📍 Places picked up from.', 'On a driver\'s My activity page, the third box now says Places picked up from and counts every different place: stores, yeshivas, halls and one-time pickups from homes. Before, it counted only stores on the Suppliers list (Yakov went from 5 to 14).', 'new', ['bf-r3-my-activity']],
+      ['Office', '✉️ Next: choose how it goes out.', 'In Messaging → Compose → Other SMS, the big button now says Next: choose how it goes out (101 drivers) →, with a line under it: Nothing goes out yet. The next box is where you pick text, WhatsApp or app, and its button says Send now to 101 drivers.', 'new', ['bf-next-button']],
+    ],
+  },
+  {
+    liveAt: '2026-11-10T01:35',
+    title: 'Weekly shifts on several days at once, Small pickup, and a time check',
+    items: [
+      // Nov 10 client: "if they accept it before the time … reply YES if you would still like to take it, or NO"
+      ['Texts', '⏰ Taking a pickup early? We check the time first.', 'When a driver replies a pickup number 10 minutes or more before the pickup time, he first gets: Thank you! Just making sure you saw the time: Evergreen is for 5 PM (in 45 minutes), not now. Do you still want it? Reply YES or NO. YES = he gets it, with the usual thank-you and details. NO = We understand. Thank you for trying! While we wait, the pickup stays open, so another driver can still take it (then his YES gets: Sorry, someone else just took it). No answer in 10 minutes = it stays open for others, and he gets a short note with the number to reply if he still wants it. Pickups taken less than 10 minutes before the time, or ready now, work the same as before.', 'new'],
+      // Nov 10 client: "when we click small pickup … it should say small pickup from Evergreen … remove the large button"
+      ['Office', '📦 Small pickup.', 'On the new pickup form, Size is now one box: Small pickup (optional). Tick it only for 1 seltzer-size box, or 4 9×13 pans, or 2 roasters, or 2 containers. When it is ticked, the text to drivers says Small pickup from Evergreen, … instead of just Evergreen, …. The Large button is gone for now. The public one-time pickup form (and the app) has the same Small pickup box.', 'new', ['bf-small-form-new', 'bf-small-public-form']],
+      // Nov 10 client: "someone wants to dispatch every day 7 to 11 p.m., Sunday to Thursday … I don't see how to set it easily"
+      ['Office', '📅 New shift: pick several days at once.', 'In Dispatch → Shift calendar → New shift (Every week), tick the days instead of picking one, or tap Sun–Thu or Every day. Set the start and end time once and press Create. For example, 7 PM – 11 PM on Sunday to Thursday is one form, not five. A day the person already has at that time is skipped.', 'new', ['bf-newshift-sun-thu']],
+    ],
+  },
+  {
+    liveAt: '2026-11-10T00:56',
+    title: 'Announcements by WhatsApp and app, and a clearer Call',
+    items: [
+      // Nov 9 client: "when they click call, it should say MOSHE is on duty now … Press OK to confirm, or … override"
+      ['Office', '📞 Call now asks who rings first.', 'When you press 📞 Call, a small box opens first. It says who is on duty, for example: Moshe A. is on duty now. We ring Moshe A. first, and when they answer, we call the driver. Press Call to go ahead, or Cancel. For this one call you can also pick My cell or Another number to ring first instead (for about a minute, calls to ext. 103 ring that phone too, then it goes back by itself). If your login has its own extension, the box says your phone rings first. The backup cell number is never shown.', 'new', ['bf-callfirst-other']],
+      // Nov 9 client: "Correct box" — ext. 103 calls stopped going to the old cell
+      ['Office', 'A corrected note about where dispatch calls go.', 'Under Put someone on right now the note now says: this page decides where ext. 103 calls go, and if someone changes it in the Reliable phone app, this page will change it back. When nobody is put on and no one is on shift, calls go to the backup cell (or, with no backup cell, no cell rings, only ext. 103 itself). Turn forwarding off now says: no cell rings, only the dispatch line. The old note said calls follow the Reliable app, which was not right.', 'fix', ['bf-cal-reliable-note']],
+      // Nov 9 client: the 5:37 PM announcement went out only as texts; WhatsApp people got no WhatsApp copy, nobody got an app notification.
+      ['Texts', 'A custom text to everyone or a group can now also go by WhatsApp and app notification. You choose when you press Send.', 'Messaging → Compose → Other SMS: when you press Send (now or scheduled) it asks "How should this go out?" — the way each person chose (text, WhatsApp, app; the best one), text only, or WhatsApp only, plus "Also send an app notification". It shows the counts first, for example "74 people: 66 by text, 8 by WhatsApp, 51 app notifications". With WhatsApp only, it says how many people don’t have WhatsApp ready (they won’t get it). The same people get it as before; only the way changes. Someone who chose WhatsApp but whose WhatsApp isn’t confirmed yet gets a text instead.', 'new', ['bf-ann-send-each', 'bf-ann-send-whatsapp-only']],
+      ['Texts', 'WhatsApp announcements go out slowly on purpose, about one every 10 seconds.', 'The WhatsApp phone is a real WhatsApp account. Many identical messages at once can get the number blocked, so announcement WhatsApps go out one at a time. Pickup WhatsApps and replies are not slowed down.', 'new', ['bf-ann-sent-result']],
+      ['Office', 'Reports → SMS delivery shows how each person got it: 💬 Text, 🟢 WhatsApp, or 📱 App.', 'Each row now has a small tag: "WhatsApp ✓", "WhatsApp waiting its turn", "Text (instead of WhatsApp)", "App notification ✓" and so on. Picking a source shows that send’s texts, WhatsApps and app notifications together.', 'new'],
+    ],
+  },
+  {
+    liveAt: '2026-11-09T15:26',
+    title: 'Fewer false WhatsApp warnings',
+    items: [
+      // Nov 9 client: "Why does it keep telling me there was WhatsApp issues even though there's not?"
+      ['Office', '"WhatsApp phone needs a look" no longer goes off when just one person\u2019s message didn\u2019t go through.', 'A single failed message (a new chat, or a number that isn\u2019t on WhatsApp) used to set off the warning if no other WhatsApp went out in the next 15 minutes. Now it takes 2 or more different people failing in a row with nothing going through. Messages stuck waiting and a whole day of silence still warn, as before.', 'fix'],
+    ],
+  },
+  {
+    liveAt: '2026-11-09T12:36',
+    title: 'Call buttons ring YOUR cell first',
+    items: [
+      // Nov 9 Yakov / client: "when you click Call, he should be considered the dispatcher … put his cell number"
+      ['Office', 'Tapping 📞 Call now rings your own cell first, not the dispatcher.', 'For anyone without their own office extension: the dispatch line (ext. 103) is pointed at your cell for about a minute, so your cell rings (the desk phone may ring too: don\u2019t answer it there). Pick up and it calls the person, who sees the office number. Then the line goes back to the dispatcher by itself. A note shows "We\u2019re calling you first at …". If someone else is placing a call that same moment, wait a few seconds. Logins with no cell number on file use the device\u2019s own phone.', 'new'],
+    ],
+  },
+  {
     liveAt: '2026-11-08T18:35',
     title: 'Kiosk: the sign-in tap can no longer pick a store',
     items: [
@@ -101,32 +1205,32 @@ const RELEASES_SRC: Release[] = [
     title: 'Neat dispatcher picker, one Dispatch page',
     items: [
       // Nov 6 client: "the unit number, name and phone number of the person who wrote it"
-      ['Office', 'Handover notes show who wrote them, with a Call and Text button.', 'A new handover note now shows the name and unit number of the dispatcher who wrote it, his phone number, and 📞 Call and 💬 Text buttons, so the next dispatcher can ask him questions. Older notes show only the name.', 'new'],
+      ['Office', 'Handover notes show who wrote them, with a Call and Text button.', 'A new handover note now shows the name and unit number of the dispatcher who wrote it, his phone number, and 📞 Call and 💬 Text buttons, so the next dispatcher can ask him questions. Older notes show only the name.', 'new', ['bf-next-handover-note']],
       // Nov 6 client: "If I don't see the next dispatcher logged on, I should see it somewhere and have to call him"
-      ['Office', 'Next dispatcher not signed in? You see it and can call him.', 'From 10 minutes before your dispatch shift ends until 30 minutes after, if the next dispatcher has not signed in yet, an orange line shows on top of Dispatch: for example Dovid L. starts at 8:00 PM and has not signed in yet, please call him, with 📞 Call and 💬 Text (a ready message). If no one is scheduled after you, it says so, and the office gets a bell alert. When you tap Turn forwarding off or Sign out while the next one has not signed in, it asks first: Call him before you go? At the end of your shift you also get one bell alert with 📞 Call. No alerts on Shabbos and Yom Tov.', 'new'],
+      ['Office', 'Next dispatcher not signed in? You see it and can call him.', 'From 10 minutes before your dispatch shift ends until 30 minutes after, if the next dispatcher has not signed in yet, an orange line shows on top of Dispatch: for example Dovid L. starts at 8:00 PM and has not signed in yet, please call him, with 📞 Call and 💬 Text (a ready message). If no one is scheduled after you, it says so, and the office gets a bell alert. When you tap Turn forwarding off or Sign out while the next one has not signed in, it asks first: Call him before you go? At the end of your shift you also get one bell alert with 📞 Call. No alerts on Shabbos and Yom Tov.', 'new', ['bf-next-banner', 'bf-next-banner-phone']],
       // Nov 6 client
       ['Office', 'Roster: Assigned shows everyone who has a shift coming up.', 'Before, it only showed shifts in the next 24 hours. On Deck / Available now means a dispatcher with no shifts scheduled.'],
       // Nov 6 Yakov: "Should be recurring, not only once"
-      ['Office', '↻ Assign a dispatcher for every week.', 'In Dispatch → Shift calendar, tap Assign on an open shift. On top you pick: Every week (for example every Sunday 9:30 AM – 1:30 PM), which is the default, or Just this once (one date). Every week puts him on that shift for this week and all the coming weeks, and the list shows ↻ Every week under his name. A week someone else already has stays with them. Release on an every week shift asks: Just this week, or Every week from now on. New shift says Every week / Just this once too.', 'new'],
+      ['Office', '↻ Assign a dispatcher for every week.', 'In Dispatch → Shift calendar, tap Assign on an open shift. On top you pick: Every week (for example every Sunday 9:30 AM – 1:30 PM), which is the default, or Just this once (one date). Every week puts him on that shift for this week and all the coming weeks, and the list shows ↻ Every week under his name. A week someone else already has stays with them. Release on an every week shift asks: Just this week, or Every week from now on. New shift says Every week / Just this once too.', 'new', ['bf-rec-assign-every-week']],
       // Nov 6 Yakov: "Sat 9:30 PM – Fri 1:16 AM No one" on every day
-      ['Office', 'This week shows each day on its own.', 'In This week, a time with no one scheduled now shows only the part on that day (for example 1:30 PM – 5:30 PM No one). A day with nobody on it says No one scheduled all day. No more one long line with a strange time like Fri 1:16 AM on every day.', 'fix'],
-      ['Office', 'Right now shows the next dispatcher shift too.', 'Under Right now, Dispatcher shifts: now and next lists the shift on now (✓ Signed in or Not signed in yet) and the next one (for example Moshe A. Next shift · starts Sun 9:30 AM). Dispatchers see it on My Dispatch too.', 'change'],
+      ['Office', 'This week shows each day on its own.', 'In This week, a time with no one scheduled now shows only the part on that day (for example 1:30 PM – 5:30 PM No one). A day with nobody on it says No one scheduled all day. No more one long line with a strange time like Fri 1:16 AM on every day.', 'fix', ['bf-rec-this-week', 'bf-rec-this-week-nobody']],
+      ['Office', 'Right now shows the next dispatcher shift too.', 'Under Right now, Dispatcher shifts: now and next lists the shift on now (✓ Signed in or Not signed in yet) and the next one (for example Moshe A. Next shift · starts Sun 9:30 AM). Dispatchers see it on My Dispatch too.', 'change', ['bf-rec-now-next-dispatcher']],
       // Nov 6 Yakov
-      ['Office', 'Driver view shows the full driver menu.', 'When an office login switches to View: Driver, the menu now has Home, Pickups, Map, Chat, My Activity, My Profile and Settings, plus Back to the office.'],
+      ['Office', 'Driver view shows the full driver menu.', 'When an office login switches to View: Driver, the menu now has Home, Pickups, Map, Chat, My Activity, My Profile and Settings, plus Back to the office.', 'change', ['bf-simp-driver-menu']],
       // Nov 6 Yakov: "he should be able to call him if they forget to sign in, or maybe they can see it on the Schedule"
-      ['Office', '🕒 See if the dispatcher on shift signed in.', 'On the Dispatch page, Right now and today in This week show each dispatcher shift that started: ✓ Signed in 9:02 AM (green) or Not signed in yet — started 12 min ago (orange). A shift that starts within 30 minutes says Starts at 2:30 PM. If he did not sign in, tap 📞 Call or 💬 Text (a ready text asks him to please sign in; nothing is sent until you press Send). Dispatchers see only the status, no buttons. On the bar, ✓ = signed in, ⚠ = not yet.', 'new'],
-      ['Office', '🔔 A bell alert when a dispatcher did not sign in.', 'If a dispatcher has not signed in 15 minutes after his shift started, the office bell shows: Moshe A. has not signed in, with a 📞 Call button. Once per shift, only in the bell (no phone alert), only for the office, never on Shabbos or Yom Tov. It goes away by itself when he signs in.', 'new'],
+      ['Office', '🕒 See if the dispatcher on shift signed in.', 'On the Dispatch page, Right now and today in This week show each dispatcher shift that started: ✓ Signed in 9:02 AM (green) or Not signed in yet — started 12 min ago (orange). A shift that starts within 30 minutes says Starts at 2:30 PM. If he did not sign in, tap 📞 Call or 💬 Text (a ready text asks him to please sign in; nothing is sent until you press Send). Dispatchers see only the status, no buttons. On the bar, ✓ = signed in, ⚠ = not yet.', 'new', ['bf-signin-right-now-admin', 'bf-signin-today-admin']],
+      ['Office', '🔔 A bell alert when a dispatcher did not sign in.', 'If a dispatcher has not signed in 15 minutes after his shift started, the office bell shows: Moshe A. has not signed in, with a 📞 Call button. Once per shift, only in the bell (no phone alert), only for the office, never on Shabbos or Yom Tov. It goes away by itself when he signs in.', 'new', ['bf-signin-bell-alert']],
       // Nov 6 Yakov: "pause his steady pickup — it should be open for others"
-      ['Office', '🚗 Open one steady pickup to other drivers for some days.', 'Open the steady pickup (Steady pickups → Edit). Under Usual driver off — open for others, pick From and To (and a note if you like). If the steady has more than one usual driver, tick who is off (all are ticked at first). Tap Open for other drivers. It works right away. For those days the usual driver is off this pickup only, and it goes out to other drivers like any open pickup. He still gets his texts, and his other steady pickups stay as they are. The list shows the days, who is off and who set it. Change dates or tap ✕ to put him back on the days still open with no other driver. On those days the pickup card and the pickup page say Usual driver off — open for others. The Pause question on the driver card is the same as before.', 'new'],
+      ['Office', '🚗 Open one steady pickup to other drivers for some days.', 'Open the steady pickup (Steady pickups → Edit). Under Usual driver off — open for others, pick From and To (and a note if you like). If the steady has more than one usual driver, tick who is off (all are ticked at first). Tap Open for other drivers. It works right away. For those days the usual driver is off this pickup only, and it goes out to other drivers like any open pickup. He still gets his texts, and his other steady pickups stay as they are. The list shows the days, who is off and who set it. Change dates or tap ✕ to put him back on the days still open with no other driver. On those days the pickup card and the pickup page say Usual driver off — open for others. The Pause question on the driver card is the same as before.', 'new', ['bf-sopen-steady-box', 'bf-sopen-live-card']],
       // Nov 6 Yakov
       ['Office', 'Call someone: type a unit number or a name.', 'In Dispatch, Call someone now finds the driver as you type his unit number (or name) — pick him and press Call. A phone number still works.'],
       ['Office', 'Handover notes show who wrote them with the unit number.', 'For example: From Moshe A. #20.'],
       // Nov 6 Yakov
       ['Office', 'Center help has 6 kinds of work.', 'Packing orders, Scanning & restocking shelves, Preparing gifts, Sorting incoming food, Cleaning & organizing, Unloading incoming food (and Other). You can also change the kind of one day in Edit center help shift.'],
       // Nov 6 client: "Can we get a more neat thing for this?" (the Who dropdown) + one Dispatch page
-      ['Office', '👤 A neat new way to pick a dispatcher.', 'Instead of the plain list, tap the box and a small window opens (on a phone it comes up from the bottom). It has a search box and a clear list: a round badge with initials, the name (like "Baruch R."), and small tags: on deck (green), on shift now, calls off, no cell (orange). On deck comes first, then the other dispatchers. People with no dispatcher login yet are folded at the bottom. If a dispatcher has calls off or no cell, you cannot pick him for calls: tap him to see why. In Put someone on right now and Plan a change for later, the last line is Type a phone number. Works with the keyboard too (arrows, Enter, Esc). The same picker is used in Assign dispatcher and in New shift / Edit shift.', 'new'],
+      ['Office', '👤 A neat new way to pick a dispatcher.', 'Instead of the plain list, tap the box and a small window opens (on a phone it comes up from the bottom). It has a search box and a clear list: a round badge with initials, the name (like "Baruch R."), and small tags: on deck (green), on shift now, calls off, no cell (orange). On deck comes first, then the other dispatchers. People with no dispatcher login yet are folded at the bottom. If a dispatcher has calls off or no cell, you cannot pick him for calls: tap him to see why. In Put someone on right now and Plan a change for later, the last line is Type a phone number. Works with the keyboard too (arrows, Enter, Esc). The same picker is used in Assign dispatcher and in New shift / Edit shift.', 'new', ['bf-pick-open', 'bf-pick-phone-sheet']],
       ['Office', '📞 Dispatch is one page now.', 'No more Today / Schedule switch. On top: the green line, the handover note (only when you did not read it yet) and the calls today line. Right under it: Right now, Put someone on right now, the Calendar switch and This week. The long parts at the bottom are folded: Shift calendar, Weekly shift template and Roster: who can dispatch. Tap one to open it; it stays open next time. Dispatchers see the same one page on My Dispatch (view only). Old links still work.', 'change'],
-      ['Office', 'Driver replies and the 90-minute alert moved to Admin → Dispatch settings.', 'Who gets driver replies and Who gets the 90-minute alert are now on their own tab: Admin → Dispatch settings → Driver replies & alerts. Nothing about them changed.', 'change'],
+      ['Office', 'Driver replies and the 90-minute alert moved to Admin → Dispatch settings.', 'Who gets driver replies and Who gets the 90-minute alert are now on their own tab: Admin → Dispatch settings → Driver replies & alerts. Nothing about them changed.', 'change', ['bf-pick-page-setup-replies']],
       ['Office', 'A clear note about the Reliable phone app.', 'Under Put someone on right now it now says: putting someone on here overrides what is set for ext. 103 in the Reliable phone app. When nobody is put on (forwarding off), calls follow the rules set in the Reliable app. The Turn forwarding off question says the same.', 'change'],
     ],
   },
@@ -136,14 +1240,14 @@ const RELEASES_SRC: Release[] = [
     items: [
       // Nov 5 client: "I feel like there's some stale sessions … make the calendar a drop more friendly … offer dispatchers on deck first … take away the to-dos for right now"
       ['Office', '📅 Dispatch → Schedule is simpler: Right now, Put someone on right now, and one Calendar switch.', 'On top: who gets dispatch calls right now, for example "Moshe A. — put on by hand", with Stop. Under it, Put someone on right now: pick a dispatcher (the ones on deck are first) or type a phone number, choose until when (until the next shift, 1, 2 or 4 hours, or until you stop it), and tap Put on now. Calls go there right away. Then one switch: Calendar Active (calls follow the shifts) or Not active (the calendar is ignored). To plan a change for another day, tap Plan a change for later.', 'change'],
-      ['Office', '📅 A friendlier week calendar.', 'Each day is one row with a bar from 6 AM to 2 AM: green = on shift, blue = put on by hand, light orange = no one scheduled. Today is highlighted, with a red line for now. Shifts that overlap are shown one under the other. Under the bar the same times are written out, easy to read on a phone. Tap any block to see the details, or to remove a hand pick. Names show short, like "Moshe A.". Dispatchers see the same calendar (without phone numbers or buttons).', 'new'],
+      ['Office', '📅 A friendlier week calendar.', 'Each day is one row with a bar from 6 AM to 2 AM: green = on shift, blue = put on by hand, light orange = no one scheduled. Today is highlighted, with a red line for now. Shifts that overlap are shown one under the other. Under the bar the same times are written out, easy to read on a phone. Tap any block to see the details, or to remove a hand pick. Names show short, like "Moshe A.". Dispatchers see the same calendar (without phone numbers or buttons).', 'new', ['bf-cal-week-sunday-detail', 'bf-rec-week-grid-after']],
       ['Office', '"No one scheduled" no longer covers real shifts, and old shifts are gone from the schedule.', 'The orange "no one scheduled" lines only show the hours nobody covers, even when shifts overlap. Old weekly shifts of people who are no longer dispatchers (for example Sunday 3 PM – 7 PM and 4 PM – 8 PM) do not show on the schedule any more, and calls never go to them.', 'fix'],
-      ['Office', 'When you pick a dispatcher, the ones on deck come first.', 'In Put someone on right now, Plan a change for later, and when you assign a shift (Dispatcher shifts, New shift, Edit shift), the dispatchers who are On Deck / Available on the Roster are listed first, with a small "on deck" tag.', 'change'],
+      ['Office', 'When you pick a dispatcher, the ones on deck come first.', 'In Put someone on right now, Plan a change for later, and when you assign a shift (Dispatcher shifts, New shift, Edit shift), the dispatchers who are On Deck / Available on the Roster are listed first, with a small "on deck" tag.', 'change', ['bf-cal-puton-picker-ondeck']],
       ['Office', 'To do is hidden from Dispatch for now.', 'The To do list is not on Dispatch → Today or My Dispatch any more, and the red count is gone from the Dispatch menu item. It is saved and can come back later. Missed calls, texts and driver replies are still in Calls history, Texts and the driver messages.', 'change'],
       // Nov 5 client: "Today is still too much going on"
-      ['Office', 'Dispatch → Today is short now.', 'Today shows only the green line on top, the handover note (only when there is one you did not read yet), and one line: 📞 calls today · missed. On My Dispatch, your shifts, phone alerts and settings are folded under one line: tap it to open.', 'change'],
+      ['Office', 'Dispatch → Today is short now.', 'Today shows only the green line on top, the handover note (only when there is one you did not read yet), and one line: 📞 calls today · missed. On My Dispatch, your shifts, phone alerts and settings are folded under one line: tap it to open.', 'change', ['bf-cal-dispatch-today-admin']],
       // Nov 5 client: "On Deck shows people who are not real dispatchers"
-      ['Office', 'On Deck shows only people who can really dispatch.', 'On the Roster, On Deck / Available now lists only dispatchers with a dispatcher or office login. People who ticked "Dispatcher" under Helps with but have no dispatcher login yet are in a small folded list under it: Interested in dispatching — no dispatcher login yet. Their cards keep the same buttons (Create portal login, Remove). Nothing about them was changed. When you pick a dispatcher (Put someone on right now, Plan a change, Assign, New shift), they come last, marked no dispatcher login yet.', 'change'],
+      ['Office', 'On Deck shows only people who can really dispatch.', 'On the Roster, On Deck / Available now lists only dispatchers with a dispatcher or office login. People who ticked "Dispatcher" under Helps with but have no dispatcher login yet are in a small folded list under it: Interested in dispatching — no dispatcher login yet. Their cards keep the same buttons (Create portal login, Remove). Nothing about them was changed. When you pick a dispatcher (Put someone on right now, Plan a change, Assign, New shift), they come last, marked no dispatcher login yet.', 'change', ['bf-cal-roster-ondeck']],
     ],
   },
   {
@@ -153,11 +1257,11 @@ const RELEASES_SRC: Release[] = [
       // Nov 5 client: "as soon as you send a thank you, the count should restart"
       ['Texts', 'The Friday / erev Yom Tov thank-you now counts every pickup since the last weekly thank-you.', '"Together you covered N pickups" now counts every pickup scheduled since the last weekly thank-you went out, up to the moment this one goes out: Motzei Shabbos and late Thursday night pickups too, done yet or not. It leaves out cancelled pickups, test pickups, drop-off days nobody came to, and pickups the office marked missed (close-out or Mark missed). Pickups closed automatically as needs review or expired still count. Every kiosk drop-off that is not for a pickup (a walk-in) adds 1. The list of drivers who drove this week uses the same days. The nightly thank-you did not change.', 'change'],
       // Nov 5 client: "a setting in each dispatcher: if the person gets calls, gets a text reminder, how many minutes before … and a message when it's finishing … with on/off buttons for both"
-      ['Office', '⚙️ Each dispatcher has his own settings now: gets calls, a reminder before the shift, and a thank-you after.', "Dispatch → 📅 Schedule → Roster. Each dispatcher's card has a small Settings area with three on/off switches, all on at the start. 📞 Gets dispatch calls: when off, calls never go to him. During his shift the calls go to the next dispatcher on shift, or the backup, and his shifts show \"no calls\". I'm dispatching now and overrides can't send calls to him while it is off. ⏰ Reminder before the shift: a text like \"Hi Yakov, just a reminder — your dispatch shift starts at 3 PM. Thank you!\" Pick 5, 10, 15 or 30 minutes before (5 at the start). 🙏 Thank-you at the end of the shift: when the shift ends he gets \"Thank you for your shift today, Yakov, and for all you did! – Zeh L'Zeh\". Each text goes once per shift, never on Shabbos or Yom Tov, not in his quiet times, and not if he turned texts off. Back-to-back shifts count as one. To change the wording for everyone, tap ✏️ Reminder and thank-you texts above the roster. Dispatchers can turn their own reminder and thank-you on or off on My Dispatch → ⚙️ My settings. Only the office can change Gets dispatch calls.", 'new'],
+      ['Office', '⚙️ Each dispatcher has his own settings now: gets calls, a reminder before the shift, and a thank-you after.', "Dispatch → 📅 Schedule → Roster. Each dispatcher's card has a small Settings area with three on/off switches, all on at the start. 📞 Gets dispatch calls: when off, calls never go to him. During his shift the calls go to the next dispatcher on shift, or the backup, and his shifts show \"no calls\". I'm dispatching now and overrides can't send calls to him while it is off. ⏰ Reminder before the shift: a text like \"Hi Yakov, just a reminder — your dispatch shift starts at 3 PM. Thank you!\" Pick 5, 10, 15 or 30 minutes before (5 at the start). 🙏 Thank-you at the end of the shift: when the shift ends he gets \"Thank you for your shift today, Yakov, and for all you did! – Zeh L'Zeh\". Each text goes once per shift, never on Shabbos or Yom Tov, not in his quiet times, and not if he turned texts off. Back-to-back shifts count as one. To change the wording for everyone, tap ✏️ Reminder and thank-you texts above the roster. Dispatchers can turn their own reminder and thank-you on or off on My Dispatch → ⚙️ My settings. Only the office can change Gets dispatch calls.", 'new', ['bf-dpref-roster', 'bf-dpref-my-settings']],
       // Nov 5 client
       ['Texts', 'Shorter "driver on the way" text to stores and donors.', 'It now says: Zeh L\'Zeh: A driver is on the way to 57 Regina Ct. If the address is wrong or anything is different, please call our dispatcher at (845) 363-5323 ext. 103. (Their own address is filled in.) A CANCEL reply still works.'],
       // Nov 5 client: "I don't want it in the store's profile. I want it in the steady profile. Each steady should have this."
-      ['Stores', '⏰ The text to the store before a pickup is now set on each steady pickup, not on the store.', "Open a steady pickup (Steady pickups → Edit). Under Remind the store before pickup, tick Text the store a reminder before each pickup, pick how long before (30 minutes to 4 hours), and change the message if you like ({time} = the pickup time, {store} = the store name). You see an example of the text and which store phone it goes to (or that the store has no phone saved, or has texts off, so it gets only the app pop-up). Then Save. It is off for every steady until you turn it on. The store gets one text per pickup, never on Shabbos or Yom Tov, and not for a cancelled or finished pickup. One-time pickups don't get this reminder. The box is gone from the store profile; stores that had it on keep getting it: their steady pickups got the same setting.", 'change'],
+      ['Stores', '⏰ The text to the store before a pickup is now set on each steady pickup, not on the store.', "Open a steady pickup (Steady pickups → Edit). Under Remind the store before pickup, tick Text the store a reminder before each pickup, pick how long before (30 minutes to 4 hours), and change the message if you like ({time} = the pickup time, {store} = the store name). You see an example of the text and which store phone it goes to (or that the store has no phone saved, or has texts off, so it gets only the app pop-up). Then Save. It is off for every steady until you turn it on. The store gets one text per pickup, never on Shabbos or Yom Tov, and not for a cancelled or finished pickup. One-time pickups don't get this reminder. The box is gone from the store profile; stores that had it on keep getting it: their steady pickups got the same setting.", 'change', ['bf-srem-steady-form']],
     ],
   },
   {
@@ -165,9 +1269,9 @@ const RELEASES_SRC: Release[] = [
     title: 'Who gets dispatch calls: schedule and overrides',
     items: [
       // Nov 5 client: "it should show somewhere the upcoming schedules … an option to override the schedule … from this time to this time … with a checkbox"
-      ['Office', '📞 New "Who gets calls" page: see who gets dispatch calls, the next 7 days, and override the schedule.', "Dispatch → 📅 Schedule, at the top (admins can change it). On top, one line says who gets calls to (845) 363-5323 ext. 103 right now, and why: \"by the regular schedule\", \"override until 6 PM\", or \"Nobody — only the dispatch line rings\", with Turn forwarding off. Under it, the checkbox Follow the regular schedule: when on, calls switch to whoever is on shift. Coming up shows the next 7 days: every shift in green, times with no one scheduled in orange, and overrides in blue with ✕ to remove one. ➕ Override the schedule: pick a dispatcher (or type a cell number and name), a From day and time and a To day and time, and Save. During that time the calls go to that person instead of the schedule; when it ends, they go back to the regular schedule (if the schedule is off, forwarding turns off). Overrides can be days ahead. 📲 I'm dispatching now still works the same. The phone settings tab is now called Phone system (Admin → Dispatch settings). Turn forwarding off now stays off until the next shift or override (before, the schedule could turn it back on a minute later).", 'new'],
+      ['Office', '📞 New "Who gets calls" page: see who gets dispatch calls, the next 7 days, and override the schedule.', "Dispatch → 📅 Schedule, at the top (admins can change it). On top, one line says who gets calls to (845) 363-5323 ext. 103 right now, and why: \"by the regular schedule\", \"override until 6 PM\", or \"Nobody — only the dispatch line rings\", with Turn forwarding off. Under it, the checkbox Follow the regular schedule: when on, calls switch to whoever is on shift. Coming up shows the next 7 days: every shift in green, times with no one scheduled in orange, and overrides in blue with ✕ to remove one. ➕ Override the schedule: pick a dispatcher (or type a cell number and name), a From day and time and a To day and time, and Save. During that time the calls go to that person instead of the schedule; when it ends, they go back to the regular schedule (if the schedule is off, forwarding turns off). Overrides can be days ahead. 📲 I'm dispatching now still works the same. The phone settings tab is now called Phone system (Admin → Dispatch settings). Turn forwarding off now stays off until the next shift or override (before, the schedule could turn it back on a minute later).", 'new', ['bf-sched-override-form']],
       // Nov 5 client: "put by the dispatch tab these things … this just has dispatcher calendars … this screen should also be by Dispatch"
-      ['Office', '📅 Dispatch has two views now: Today and Schedule.', "At the top of Dispatch there is a small switch: Today and 📅 Schedule. Today is the everyday screen, same as before: the green line, the handover note, To do and today's calls. 📅 Schedule has everything about who dispatches when: Who gets dispatch calls (Right now, Follow the regular schedule, ➕ Override the schedule, Coming up for the next 7 days), then the dispatcher shifts calendar and the weekly shift template, then the roster of who can dispatch (with who gets driver replies and the 90-minute alert). Admin → Dispatch setup is now called Dispatch settings and keeps only the bigger settings: Logins & attendance, Phone system and Voicemail. Dispatchers get 📅 Schedule on My Dispatch too: who gets calls now and the next 7 days, with 📲 I'm dispatching now. They can't change the schedule. Old links still open the right place.", 'change'],
+      ['Office', '📅 Dispatch has two views now: Today and Schedule.', "At the top of Dispatch there is a small switch: Today and 📅 Schedule. Today is the everyday screen, same as before: the green line, the handover note, To do and today's calls. 📅 Schedule has everything about who dispatches when: Who gets dispatch calls (Right now, Follow the regular schedule, ➕ Override the schedule, Coming up for the next 7 days), then the dispatcher shifts calendar and the weekly shift template, then the roster of who can dispatch (with who gets driver replies and the 90-minute alert). Admin → Dispatch setup is now called Dispatch settings and keeps only the bigger settings: Logins & attendance, Phone system and Voicemail. Dispatchers get 📅 Schedule on My Dispatch too: who gets calls now and the next 7 days, with 📲 I'm dispatching now. They can't change the schedule. Old links still open the right place.", 'change', ['bf-dsched-dispatch-toggle-click']],
       // Nov 5 client
       ['Office', '"Turn forwarding off" is on the Dispatch screen.', 'In the green strip on top. Admins can always turn it off; a dispatcher can turn it off when the calls are going to his own cell (for example at the end of his shift). Then calls to ext. 103 ring only the dispatch line.'],
     ],
@@ -177,38 +1281,38 @@ const RELEASES_SRC: Release[] = [
     title: 'Dispatch line only, driver stays off',
     items: [
       // Nov 6 client: steady driver sets Away dates → ask if his steady pickups should go to another driver
-      ['Drivers', '✈️ Away dates: a steady driver is asked if his steady pickups should go to another driver.', "When a steady driver sets Away dates (in Settings, or Pause for today, a week or until a date), the app asks: \"You have steady pickups on those days (Hive Deli Tue, Nov 10, ...). Would you like your pickups to go out to another driver for those days?\" Yes: he is taken off those days only, the same way as \"not available today\", and the pickups are open for the group with the usual pickup texts. No: he stays on them. Steady days made later for those dates don't put him back on. When he clears or shortens his Away dates, it asks: \"Put you back on your steady pickups for those days?\" (only days that are still open with no other driver). The office gets the same questions when it pauses a driver on his card (Settings tab). Drivers who use texts only (no app) get the question only through the office for now.", 'new'],
+      ['Drivers', '✈️ Away dates: a steady driver is asked if his steady pickups should go to another driver.', "When a steady driver sets Away dates (in Settings, or Pause for today, a week or until a date), the app asks: \"You have steady pickups on those days (Hive Deli Tue, Nov 10, ...). Would you like your pickups to go out to another driver for those days?\" Yes: he is taken off those days only, the same way as \"not available today\", and the pickups are open for the group with the usual pickup texts. No: he stays on them. Steady days made later for those dates don't put him back on. When he clears or shortens his Away dates, it asks: \"Put you back on your steady pickups for those days?\" (only days that are still open with no other driver). The office gets the same questions when it pauses a driver on his card (Settings tab). Drivers who use texts only (no app) get the question only through the office for now.", 'new', ['bf-away-driver-ask', 'bf-away-office-ask']],
       // Nov 6 client: "add an option from which caterer the food is coming from, and print it on the labels"
-      ['Kiosk', '🍽 New "Caterer" box on pickups, and it prints on the food labels.', "On the office New pickup and Edit pickup forms there is a new box, Caterer (optional), mainly for one-time and event pickups. Start typing and it suggests caterer names you used before. The outside pickup request form has it too: \"Caterer (if the food is from a caterer)\". The caterer shows on the Live Board card (🍽 Caterer: Gourmet Glatt), on the pickup page and on the driver's pickup. At the center kiosk, the driver sees it when he picks his pickup, and every label from that pickup prints the caterer on top with the store or address under it. Long names go on 2 lines. Printed labels in Kiosk Activity shows it too. The kiosk tablet prints caterer labels after Sholo puts the new app on it.", 'new'],
+      ['Kiosk', '🍽 New "Caterer" box on pickups, and it prints on the food labels.', "On the office New pickup and Edit pickup forms there is a new box, Caterer (optional), mainly for one-time and event pickups. Start typing and it suggests caterer names you used before. The outside pickup request form has it too: \"Caterer (if the food is from a caterer)\". The caterer shows on the Live Board card (🍽 Caterer: Gourmet Glatt), on the pickup page and on the driver's pickup. At the center kiosk, the driver sees it when he picks his pickup, and every label from that pickup prints the caterer on top with the store or address under it. Long names go on 2 lines. Printed labels in Kiosk Activity shows it too. The kiosk tablet prints caterer labels after Sholo puts the new app on it.", 'new', ['bf-cat-form-new', 'bf-cat-kiosk-label-preview']],
       // Nov 5 client: "We need to simplify this … just the basic, very, very basic clear dispatching"
-      ['Office', 'Dispatch is now one simple screen, with no tabs.', 'Office and dispatchers see the same screen (for dispatchers it is My Dispatch). On top, a thin green line shows who gets dispatch calls now, (845) 363-5323 ext. 103, with 📲 I\'m dispatching now, 📞 Call someone and 📝 Write handover note. The handover note only shows when there is a new note you haven\'t read. To do shows what is waiting, or just \"All clear ✓\". Today\'s calls is one line, like \"12 calls today · 1 missed\"; tap it to see them. Top right: Calls history (the tiles and all calls) and Texts. The Dispatcher guide is now in the ? help menu. The setup parts moved to Admin → Dispatch setup: Roster, Shifts, Logins & attendance, Forwarding & phone (with \"How dispatch phones work\") and Voicemail (admins only). The dispatcher reports and busiest-times chart are in Reports → Dispatchers. Old links still open the right place.', 'change'],
+      ['Office', 'Dispatch is now one simple screen, with no tabs.', 'Office and dispatchers see the same screen (for dispatchers it is My Dispatch). On top, a thin green line shows who gets dispatch calls now, (845) 363-5323 ext. 103, with 📲 I\'m dispatching now, 📞 Call someone and 📝 Write handover note. The handover note only shows when there is a new note you haven\'t read. To do shows what is waiting, or just \"All clear ✓\". Today\'s calls is one line, like \"12 calls today · 1 missed\"; tap it to see them. Top right: Calls history (the tiles and all calls) and Texts. The Dispatcher guide is now in the ? help menu. The setup parts moved to Admin → Dispatch setup: Roster, Shifts, Logins & attendance, Forwarding & phone (with \"How dispatch phones work\") and Voicemail (admins only). The dispatcher reports and busiest-times chart are in Reports → Dispatchers. Old links still open the right place.', 'change', ['bf-simp-dispatch-admin']],
       // Nov 5 client: "three options: switch to driver, to their admin, and to dispatcher level"
-      ['Office', 'One "View" switch at the top: Office, Dispatcher or Driver.', 'It replaces the "🚗 Driver view" and "🎧 Dispatcher view" buttons. Admins and the office get three choices: Office (everything), Dispatcher (what a dispatcher sees) and Driver (the driver app). Dispatchers get two: Dispatcher and Driver. Driver works for everyone now: if you also drive, it is your own driver app; if you don\'t have a driver profile, it shows how the driver app looks, with empty lists, and nothing you tap is saved. A yellow bar on top says "You\'re seeing the driver app" with a button to go back.', 'new'],
+      ['Office', 'One "View" switch at the top: Office, Dispatcher or Driver.', 'It replaces the "🚗 Driver view" and "🎧 Dispatcher view" buttons. Admins and the office get three choices: Office (everything), Dispatcher (what a dispatcher sees) and Driver (the driver app). Dispatchers get two: Dispatcher and Driver. Driver works for everyone now: if you also drive, it is your own driver app; if you don\'t have a driver profile, it shows how the driver app looks, with empty lists, and nothing you tap is saved. A yellow bar on top says "You\'re seeing the driver app" with a button to go back.', 'new', ['bf-simp-view-menu-admin']],
       // Nov 5 client
-      ['Office', 'Calls list: one row per call you make, and one recording at a time.', 'When you press Call, the phone system first rings your own phone and then dials the person. That first ring used to show as an extra 0-second call to yourself; now only the real call shows. Starting a recording or voicemail stops any other one that is playing. The call note pickup box now says About which pickup.'],
+      ['Office', 'Calls list: one row per call you make, and one recording at a time.', 'When you press Call, the phone system first rings your own phone and then dials the person. That first ring used to show as an extra 0-second call to yourself; now only the real call shows. Starting a recording or voicemail stops any other one that is playing. The call note pickup box now says About which pickup.', 'change', ['bf-simp-calls-history']],
       // Nov 5 client: the office's Dispatcher Guide in the app
-      ['Office', '📖 The office\'s Dispatcher guide is in the app: ? help menu → 🎧 Dispatcher guide.', "It replaces the short quick guide. It opens folded to its section titles (Answering Calls, Following Up with Drivers, Handling Cancellations, End-of-Shift Handover and more); tap a title to read it. It uses the real button names and the dispatch line, (845) 363-5323 ext. 103. Section 4 says it plainly: only some stores get an automatic text when a driver is on the way (the office turns this on per store); for the others, text or call them yourself with 💬 Text store. Admins still also have \"How dispatch phones work\".", 'new'],
+      ['Office', '📖 The office\'s Dispatcher guide is in the app: ? help menu → 🎧 Dispatcher guide.', "It replaces the short quick guide. It opens folded to its section titles (Answering Calls, Following Up with Drivers, Handling Cancellations, End-of-Shift Handover and more); tap a title to read it. It uses the real button names and the dispatch line, (845) 363-5323 ext. 103. Section 4 says it plainly: only some stores get an automatic text when a driver is on the way (the office turns this on per store); for the others, text or call them yourself with 💬 Text store. Admins still also have \"How dispatch phones work\".", 'new', ['bf-simp-help-dispatcher-guide']],
       // Nov 5 client: Dispatcher guide 5 — check-in after 2 hours
-      ['Office', 'To do: check in on a driver 2 hours after he took a pickup and it is still not dropped off.', "To do shows \"Moshe K. took Hive 2 h ago — not dropped off yet\" with 💬 Text: the ready \"Driver check-in\" message opens for him (\"Hi Moshe, just checking in on the Hive pickup — is everything OK?\"), and you press Send. The 2 hours count from when he took it, or from the pickup time if that is later. If he doesn't answer in 30 minutes, it changes to \"No answer for 30 min — call him\" with 📞 Call. ✓ Handled clears it. Only today's pickups, never on Shabbos or Yom Tov, and nothing is ever sent by itself. Admins can change the message under 📝 Templates → Edit.", 'new'],
+      ['Office', 'To do: check in on a driver 2 hours after he took a pickup and it is still not dropped off.', "To do shows \"Moshe K. took Hive 2 h ago — not dropped off yet\" with 💬 Text: the ready \"Driver check-in\" message opens for him (\"Hi Moshe, just checking in on the Hive pickup — is everything OK?\"), and you press Send. The 2 hours count from when he took it, or from the pickup time if that is later. If he doesn't answer in 30 minutes, it changes to \"No answer for 30 min — call him\" with 📞 Call. ✓ Handled clears it. Only today's pickups, never on Shabbos or Yom Tov, and nothing is ever sent by itself. Admins can change the message under 📝 Templates → Edit.", 'new', ['bf-guide-todo-checkin']],
       // Nov 5 client: end-of-shift handover
-      ['Office', 'New "📝 Handover note" for the end of a shift.', "On Dispatch and My Dispatch. Before you finish, tap 📝 Write handover note and write what the next dispatcher needs to know: open pickups, calls to return, follow-ups, anything urgent. A new note shows at the top in orange until someone taps ✓ Read (it saves who read it and when). \"Earlier notes\" shows the last 10.", 'new'],
+      ['Office', 'New "📝 Handover note" for the end of a shift.', "On Dispatch and My Dispatch. Before you finish, tap 📝 Write handover note and write what the next dispatcher needs to know: open pickups, calls to return, follow-ups, anything urgent. A new note shows at the top in orange until someone taps ✓ Read (it saves who read it and when). \"Earlier notes\" shows the last 10.", 'new', ['bf-guide-handover-write']],
       // Nov 5 client: Dispatcher guide 3
-      ['Office', 'Call notes: new "🚫 Doesn\'t want calls" button.', "After a call, if the driver says he doesn't want calls, tap it. It is saved in his call log like the other notes, and admins get a bell alert \"Moshe K. said he doesn't want calls — update his settings\" with a link to his card. His settings are not changed by themselves.", 'new'],
+      ['Office', 'Call notes: new "🚫 Doesn\'t want calls" button.', "After a call, if the driver says he doesn't want calls, tap it. It is saved in his call log like the other notes, and admins get a bell alert \"Moshe K. said he doesn't want calls — update his settings\" with a link to his card. His settings are not changed by themselves.", 'new', ['bf-guide-call-note']],
       // Nov 5 client: Dispatcher guide 7
       ['Office', 'Admins are told when a store cancels 3 times in 30 days.', "One bell alert for admins and coordinators: \"Hive Deli cancelled 3 times in the last 30 days — follow up\", with the dates and a link to the store's card. It counts the store's CANCEL texts, cancels from the store's own app, and office cancels with a store reason (like \"Store closed\"). At most once per store every 30 days.", 'new'],
       // Nov 4 client: "whenever you say about dispatching, write extension 103"
       ['Office', 'The dispatch line now shows its number: (845) 363-5323 ext. 103.', 'Everywhere the office portal talks about the dispatch line, it now says which one: the guides, Phone settings and the green "Dispatch calls go to" card show "(845) 363-5323 ext. 103", and buttons, pop-ups and messages show "(ext. 103)". The extension comes from Phone settings, so if the dispatch extension is changed there, the text changes too.', 'change'],
       // Nov 4 Yakov: center help punch in / punch out
-      ['Kiosk', 'Center helpers can punch in and punch out on the kiosk.', 'Someone on the center help list (or with a center help shift today) types their 4 digits or scans their name tag and sees a Center help card: Punch in / Punch out, "Coming with a group? How many people (including you)?", their shifts for the next 2 weeks and their visits of the last 2 months. Someone who also has pickups today first picks "I\'m dropping off food" or "I\'m here to help in the center". Forgot to punch out? It closes at the end of their shift (or 11 PM) and shows "no punch-out". The kiosk tablet gets this once its app is updated; the kiosk web page has it now.', 'new'],
-      ['Office', 'Center Help: who is in the center now, today, and hours of the last 2 months.', 'Admin → People → Center Help → "Punch in / out (kiosk)": who is punched in now (with group size), earlier today, and hours per person for the last 2 months (tap a name to see each visit). "Fix time" changes the time in / out or the number of people; "Punch out now" for someone who left; "Remove" for a mistaken punch.', 'new'],
+      ['Kiosk', 'Center helpers can punch in and punch out on the kiosk.', 'Someone on the center help list (or with a center help shift today) types their 4 digits or scans their name tag and sees a Center help card: Punch in / Punch out, "Coming with a group? How many people (including you)?", their shifts for the next 2 weeks and their visits of the last 2 months. Someone who also has pickups today first picks "I\'m dropping off food" or "I\'m here to help in the center". Forgot to punch out? It closes at the end of their shift (or 11 PM) and shows "no punch-out". The kiosk tablet gets this once its app is updated; the kiosk web page has it now.', 'new', ['bf-center-punched-in']],
+      ['Office', 'Center Help: who is in the center now, today, and hours of the last 2 months.', 'Admin → People → Center Help → "Punch in / out (kiosk)": who is punched in now (with group size), earlier today, and hours per person for the last 2 months (tap a name to see each visit). "Fix time" changes the time in / out or the number of people; "Punch out now" for someone who left; "Remove" for a mistaken punch.', 'new', ['bf-center-office-fix']],
       // Nov 4 Yakov: "Can you add a Dispatcher View?"
-      ['Office', 'New "🎧 Dispatcher view" button: see the office screen just like a dispatcher does.', 'At the top, next to "🚗 Driver view" (admins and office only). It shows the same short menu, the My Dispatch page, and hides what dispatchers don\'t see (recordings, voicemail, Food to handle, admin settings). A yellow bar says "You\'re seeing the dispatcher view"; tap "Back to office view" to return. It only changes what you see on this screen; your own access stays the same.', 'new'],
+      ['Office', 'New "🎧 Dispatcher view" button: see the office screen just like a dispatcher does.', 'At the top, next to "🚗 Driver view" (admins and office only). It shows the same short menu, the My Dispatch page, and hides what dispatchers don\'t see (recordings, voicemail, Food to handle, admin settings). A yellow bar says "You\'re seeing the dispatcher view"; tap "Back to office view" to return. It only changes what you see on this screen; your own access stays the same.', 'new', ['bf-small-dispatcher-view']],
       // Nov 4 Yakov: crossed out in the dispatcher menu
       ['Office', 'Dispatchers no longer have "Food to handle" in their menu.', 'Admins and the office still have it.', 'change'],
       // Nov 4 Yakov: "Dispatchers should be able to send the link for a person who wants to volunteer."
-      ['Office', 'Drivers page: "📨 Send sign-up link" for someone who wants to volunteer.', 'Office and dispatchers. Type the person\'s phone number (and name if you know it), tap "💬 Text it", and a ready, friendly text with the volunteer sign-up form opens. Check it and press Send; nothing goes out by itself. "🔗 Copy link" copies the link so you can paste it anywhere.', 'new'],
+      ['Office', 'Drivers page: "📨 Send sign-up link" for someone who wants to volunteer.', 'Office and dispatchers. Type the person\'s phone number (and name if you know it), tap "💬 Text it", and a ready, friendly text with the volunteer sign-up form opens. Check it and press Send; nothing goes out by itself. "🔗 Copy link" copies the link so you can paste it anywhere.', 'new', ['bf-small-signup-box']],
       // Nov 4 client
-      ['Office', 'Live Board cards: "💬 Text store" on the left; "Send SMS" is now "📣 Text drivers".', 'Tap Text store and a ready message opens (driver buttons now say "📞 Call driver (Chaim)" and "💬 Text driver (Chaim)", so it is clear who he is): check it and press Send. The old 💬 Text button on the right is gone. "📣 Text drivers" (was Send SMS) texts the drivers in the pickup group about this pickup, or about every open pickup.'],
+      ['Office', 'Live Board cards: "💬 Text store" on the left; "Send SMS" is now "📣 Text drivers".', 'Tap Text store and a ready message opens (driver buttons now say "📞 Call driver (Chaim)" and "💬 Text driver (Chaim)", so it is clear who he is): check it and press Send. The old 💬 Text button on the right is gone. "📣 Text drivers" (was Send SMS) texts the drivers in the pickup group about this pickup, or about every open pickup.', 'change', ['bf-nov4-live-card']],
       // Nov 4 client: "All I want is extension 103"
       ['Office', 'Call pop-ups, missed calls and voicemails are only for the dispatch line (103).', 'The phone system reports calls for every extension. Before, missed calls to other extensions popped up too. Now only the dispatch line (the one picked in Phone settings) makes pop-ups and alerts. Texts to the office number still all come in.'],
       // Nov 3 client: Hive Deli
@@ -228,51 +1332,51 @@ const RELEASES_SRC: Release[] = [
     title: 'Dispatch, texting, Asana, driver app and speed',
     items: [
       // Nov 3 client: Dispatch as its own menu item, lower down
-      ['Office', 'Dispatch has its own place in the menu.', 'It used to be under Admin → People → Dispatchers. Now "Dispatch" is in the side menu (above Change password) with a red count of things waiting. Inside: To do, Now, Calls, Texts and Reports first; Roster, Shifts, Logins and Phone settings at the end.'],
+      ['Office', 'Dispatch has its own place in the menu.', 'It used to be under Admin → People → Dispatchers. Now "Dispatch" is in the side menu (above Change password) with a red count of things waiting. Inside: To do, Now, Calls, Texts and Reports first; Roster, Shifts, Logins and Phone settings at the end.', 'change', ['bf-nov3-dispatch-menu']],
       // Nov 3 client: tidier driver card
-      ['Office', 'The driver card is tidier: 5 tabs instead of 7, and a small More ▾ button.', 'Open a driver. On top you still see 📞 Call, 💬 Text and ✉️ Email. "Ring me at…" and "🪪 Make name tag" are now under More ▾. The tabs are: Overview; Settings (was "Alerts & schedule"); History (pickups and changes together — tap Pickups or Changes); About them (the application and the sign-up info, one under the other); Notes (Asana notes for admins, and the calls you made to the driver with "📞 I called"). Long lists show the newest 5 — tap Show more to see the rest. Nothing was removed.', 'change'],
+      ['Office', 'The driver card is tidier: 5 tabs instead of 7, and a small More ▾ button.', 'Open a driver. On top you still see 📞 Call, 💬 Text and ✉️ Email. "Ring me at…" and "🪪 Make name tag" are now under More ▾. The tabs are: Overview; Settings (was "Alerts & schedule"); History (pickups and changes together — tap Pickups or Changes); About them (the application and the sign-up info, one under the other); Notes (Asana notes for admins, and the calls you made to the driver with "📞 I called"). Long lists show the newest 5 — tap Show more to see the rest. Nothing was removed.', 'change', ['bf-card-after-overview', 'bf-card-after-more-menu']],
       // Nov 3 client: email templates + My signature
-      ['Office', '📝 Email templates: pick a ready email, like "Thank you for your donation", and it fills in the subject and message.', 'In ✉️ New email (and in the reply box of a donation email), tap 📝 Templates and pick one: Thank you for your donation, Welcome new volunteer, Can you help this week?, Pickup time change, or Following up. The subject and message fill in, with the person\'s first name (and the store) put in for you. You can change anything before you press Send. Admins can add, change or remove templates: tap Edit next to 📝 Templates.', 'new'],
-      ['Office', '✍️ My signature: your name at the end of emails and texts is now in the message box, so you see it and can change it.', 'Your signature now shows at the bottom of the message when you write an email, and at the end of your first text of the day to someone. Change it or delete it before you send. To set your own, tap "Edit my signature" (under the email message or under the text box). There is one for emails (a few lines, for example your name, Zeh L\'Zeh and the office phone) and one for texts (one short line). Each person has their own. Nothing is added after you press Send anymore.', 'new'],
+      ['Office', '📝 Email templates: pick a ready email, like "Thank you for your donation", and it fills in the subject and message.', 'In ✉️ New email (and in the reply box of a donation email), tap 📝 Templates and pick one: Thank you for your donation, Welcome new volunteer, Can you help this week?, Pickup time change, or Following up. The subject and message fill in, with the person\'s first name (and the store) put in for you. You can change anything before you press Send. Admins can add, change or remove templates: tap Edit next to 📝 Templates.', 'new', ['bf-sig-email-templates-menu', 'bf-sig-email-template-filled']],
+      ['Office', '✍️ My signature: your name at the end of emails and texts is now in the message box, so you see it and can change it.', 'Your signature now shows at the bottom of the message when you write an email, and at the end of your first text of the day to someone. Change it or delete it before you send. To set your own, tap "Edit my signature" (under the email message or under the text box). There is one for emails (a few lines, for example your name, Zeh L\'Zeh and the office phone) and one for texts (one short line). Each person has their own. Nothing is added after you press Send anymore.', 'new', ['bf-sig-text-signature']],
       // Nov 3 client: Asana for the volunteer coordinator
-      ['Office', 'Asana: each driver card shows Asana notes and follow-ups in the Notes tab (admins).', 'Open a driver → the Notes tab. You see the notes about this person (newest first, with who wrote them and when) and the follow-ups (to-dos), with due dates and who does them. Write a note and press Save note — it goes in Asana with your name. + Add follow-up adds a to-do (pick a due date and who does it if you like). Tick it when it is done. Other Asana tasks that mention the person are listed at the bottom. The app finds the person\'s tasks in all your Asana projects (by name, or by phone in the notes) and shows a small label with the project (Active, Past…). The 3 newest show first; tap Show more for the rest. Someone not in Asana yet gets a task like "Moshe Klein #20" with the first note or follow-up. First connect Asana in Admin → Settings → Asana.', 'new'],
-      ['Office', 'Settings → Asana: connect Asana, and choose what the app adds there by itself (all off until you turn one on).', 'Paste your Asana key (Asana → My apps → Create new token), then tick which Asana projects to look in (all of them at first), pick where new tasks go (you can pick one for active drivers and one for past drivers), and who gets them. You can turn on, one by one: a new volunteer sign-up waiting for approval; a driver says "can\'t", gives back a pickup or did not come; a driver says "can\'t" 3 times in a row; a new driver\'s first pickup (call and thank him); a driver with no pickup in 30 days; and a weekly summary every Sunday morning (each driver\'s pickups and miles). Each thing is sent once. "Send a test task" makes one test task. The card shows the last 20 tasks sent and any error. The same page lists all open Asana follow-ups by person.', 'new'],
+      ['Office', 'Asana: each driver card shows Asana notes and follow-ups in the Notes tab (admins).', 'Open a driver → the Notes tab. You see the notes about this person (newest first, with who wrote them and when) and the follow-ups (to-dos), with due dates and who does them. Write a note and press Save note — it goes in Asana with your name. + Add follow-up adds a to-do (pick a due date and who does it if you like). Tick it when it is done. Other Asana tasks that mention the person are listed at the bottom. The app finds the person\'s tasks in all your Asana projects (by name, or by phone in the notes) and shows a small label with the project (Active, Past…). The 3 newest show first; tap Show more for the rest. Someone not in Asana yet gets a task like "Moshe Klein #20" with the first note or follow-up. First connect Asana in Admin → Settings → Asana.', 'new', ['bf-asana-driver-tab']],
+      ['Office', 'Settings → Asana: connect Asana, and choose what the app adds there by itself (all off until you turn one on).', 'Paste your Asana key (Asana → My apps → Create new token), then tick which Asana projects to look in (all of them at first), pick where new tasks go (you can pick one for active drivers and one for past drivers), and who gets them. You can turn on, one by one: a new volunteer sign-up waiting for approval; a driver says "can\'t", gives back a pickup or did not come; a driver says "can\'t" 3 times in a row; a new driver\'s first pickup (call and thank him); a driver with no pickup in 30 days; and a weekly summary every Sunday morning (each driver\'s pickups and miles). Each thing is sent once. "Send a test task" makes one test task. The card shows the last 20 tasks sent and any error. The same page lists all open Asana follow-ups by person.', 'new', ['bf-asana-settings-new']],
       // Nov 3 Yakov's answers
       ['Drivers', 'Drivers no longer press "Done" for a store pickup.', 'A store pickup is finished when the driver checks in at the kiosk, or when the dispatcher marks it. After "I picked it up" the app says: bring it to the center and check in at the kiosk. A delivery to a family can still be finished in the app.'],
       ['Drivers', 'No more "How much did you bring?" in the app.', 'The kiosk already asks it, so drivers don\'t answer twice.'],
       ['Drivers', 'The pickup chat is called "Chat with dispatcher".', 'Same chat as before, with a clearer name. "I can\'t make it" stays.'],
       ['Drivers', 'Sign-in code message fixed.', 'It said "If this number is ours". Now: "If we have this number on file, your code is on its way."'],
       // Nov 3 client: Food Donations = Email + Texts; back in the menu
-      ['Office', 'Food Donations is back in the menu, with two tabs: ✉️ Email and 💬 Texts — (845) 363-5323.', 'Food Donations shows again in the side menu for office logins. The Email tab is the donation emails, as before (they also still show in ✅ To do). The Texts tab is the texts to the office number — the same conversations as Dispatchers → Texts: open one, reply, or 🚚 Make a pickup from it. For now every office text shows there.', 'change'],
+      ['Office', 'Food Donations is back in the menu, with two tabs: ✉️ Email and 💬 Texts — (845) 363-5323.', 'Food Donations shows again in the side menu for office logins. The Email tab is the donation emails, as before (they also still show in ✅ To do). The Texts tab is the texts to the office number — the same conversations as Dispatchers → Texts: open one, reply, or 🚚 Make a pickup from it. For now every office text shows there.', 'change', ['bf-fd-email-tab', 'bf-fd-texts-tab']],
       // Nov 3 client: send a new email from the app
-      ['Office', '✉️ New email: write an email from the dispatch email, right in the app.', 'In Food Donations → Email, tap ✉️ New email. In To, type an email address, or start typing a driver, store or donor name and pick them. Add a subject and your message; your signature is at the bottom of the message, and you can change it. It goes out from the dispatch email that is already connected — nothing new to set up. Driver and store cards that have an email now have a ✉️ Email button that opens the same thing, filled in. Everything sent from the app (new emails and replies) is under the new Sent filter, with who sent it.', 'new'],
+      ['Office', '✉️ New email: write an email from the dispatch email, right in the app.', 'In Food Donations → Email, tap ✉️ New email. In To, type an email address, or start typing a driver, store or donor name and pick them. Add a subject and your message; your signature is at the bottom of the message, and you can change it. It goes out from the dispatch email that is already connected — nothing new to set up. Driver and store cards that have an email now have a ✉️ Email button that opens the same thing, filled in. Everything sent from the app (new emails and replies) is under the new Sent filter, with who sent it.', 'new', ['bf-fd-new-email-filled']],
       // Nov 3 client: text a whole pickup
-      ['Office', '💬 Text on a pickup: Driver, Store or Both — a ready message from the pickup, you check it and press Send.', 'On the pickup page and on each Live Board card, tap 💬 Text and choose Driver, Store or Both. A text opens already written from the pickup, for example to the store "Hi Tony, Moshe K. is on the way to pick up at 4:00 PM. – Yakov, Zeh L\'Zeh", or to the driver "Hi Moshe, reminder: Hive Discount Store, 51 Carlton Rd, 4:00 PM. Contact: Tony (845) 555-0210." The words fit where the pickup is at: still finding a driver, driver set, on the way, or picked up. Both = the store\'s text first, then the driver\'s: two separate texts, each one you check and send yourself. Nothing is sent by itself. Admins can change these messages under 📝 Templates → Edit.', 'new'],
+      ['Office', '💬 Text on a pickup: Driver, Store or Both — a ready message from the pickup, you check it and press Send.', 'On the pickup page and on each Live Board card, tap 💬 Text and choose Driver, Store or Both. A text opens already written from the pickup, for example to the store "Hi Tony, Moshe K. is on the way to pick up at 4:00 PM. – Yakov, Zeh L\'Zeh", or to the driver "Hi Moshe, reminder: Hive Discount Store, 51 Carlton Rd, 4:00 PM. Contact: Tony (845) 555-0210." The words fit where the pickup is at: still finding a driver, driver set, on the way, or picked up. Both = the store\'s text first, then the driver\'s: two separate texts, each one you check and send yourself. Nothing is sent by itself. Admins can change these messages under 📝 Templates → Edit.', 'new', ['bf-calls2-pickup-text-menu', 'bf-calls2-pickup-text-both']],
       // Nov 3 client: text templates
-      ['Office', '📝 Text templates: "Driver running late", "No driver yet", "Pickup cancelled", "Driver on the way", "Thank you" — filled in for you.', 'In the text box tap 📝 Templates and pick one. It fills in the person\'s name, the store, the time and the driver from their pickup today (blank if we don\'t know), and your first name at the end. Change anything you like, then Send — nothing goes out by itself. Admins can change the templates (name + words) or add new ones with Edit, in the same place as the quick replies. The quick replies still work as before.', 'new'],
+      ['Office', '📝 Text templates: "Driver running late", "No driver yet", "Pickup cancelled", "Driver on the way", "Thank you" — filled in for you.', 'In the text box tap 📝 Templates and pick one. It fills in the person\'s name, the store, the time and the driver from their pickup today (blank if we don\'t know), and your first name at the end. Change anything you like, then Send — nothing goes out by itself. Admins can change the templates (name + words) or add new ones with Edit, in the same place as the quick replies. The quick replies still work as before.', 'new', ['bf-calls2-templates-menu', 'bf-calls2-templates-filled']],
       // Nov 3 client: busiest hours chart
-      ['Office', '📈 Dispatchers → Reports (admins): the busiest times for calls, by time of day and day of the week.', 'A simple chart of the calls that came in (green = answered, red = missed) for the last 7, 31 or 90 days, by hour and by day. One sentence under the title sums it up, like "Busiest: Sunday 10 AM–12 PM. Most missed: Friday 1–2 PM." Good for planning who dispatches when. Tap "See the numbers" for the counts.', 'new'],
+      ['Office', '📈 Dispatchers → Reports (admins): the busiest times for calls, by time of day and day of the week.', 'A simple chart of the calls that came in (green = answered, red = missed) for the last 7, 31 or 90 days, by hour and by day. One sentence under the title sums it up, like "Busiest: Sunday 10 AM–12 PM. Most missed: Friday 1–2 PM." Good for planning who dispatches when. Tap "See the numbers" for the counts.', 'new', ['bf-calls2-busy-hours']],
       // Nov 3 client: voicemail in the app (admins only)
-      ['Office', '📼 Voicemail on Dispatchers → Now (admins only): who called, when, how long, ▶ Listen, 📞 Call back, ✓ Handled.', 'The dispatch line\'s voicemail box now shows right in the app, for admins only (dispatchers don\'t see it). Each message shows the caller\'s name when we know them, the time and how long it is. Tap ▶ Listen to hear it, 📞 Call back to call them, and ✓ Handled when it\'s taken care of (it saves who did it). New voicemail also shows in your To do list. If the phone system doesn\'t let us play a message here, it says so, and you can still hear it in the Reliable app.', 'new'],
+      ['Office', '📼 Voicemail on Dispatchers → Now (admins only): who called, when, how long, ▶ Listen, 📞 Call back, ✓ Handled.', 'The dispatch line\'s voicemail box now shows right in the app, for admins only (dispatchers don\'t see it). Each message shows the caller\'s name when we know them, the time and how long it is. Tap ▶ Listen to hear it, 📞 Call back to call them, and ✓ Handled when it\'s taken care of (it saves who did it). New voicemail also shows in your To do list. If the phone system doesn\'t let us play a message here, it says so, and you can still hear it in the Reliable app.', 'new', ['bf-calls2-voicemail']],
       // Nov 3 client: who's calling + their pickup
-      ['Office', '🚚 Who is calling + their pickup today, in one line: on the call pop-up, the call lists and To do.', 'Next to a caller you now see their pickup today. A store or donor: "Today 2:00 PM: driver Moshe #20 · driver on the way" (or "needs a driver", "picked up"). A driver: his pickups today, like "Today: Hive Discount Store 2:00 PM · picked up; Maple Bakery 5:00 PM · on the way". Tap the line to open the pickup.', 'new'],
+      ['Office', '🚚 Who is calling + their pickup today, in one line: on the call pop-up, the call lists and To do.', 'Next to a caller you now see their pickup today. A store or donor: "Today 2:00 PM: driver Moshe #20 · driver on the way" (or "needs a driver", "picked up"). A driver: his pickups today, like "Today: Hive Discount Store 2:00 PM · picked up; Maple Bakery 5:00 PM · on the way". Tap the line to open the pickup.', 'new', ['bf-calls2-caller-pickups']],
       // Nov 3 client: call-back reminder
-      ['Office', '📵 Missed call not called back after 10 minutes: a reminder in the 🔔 bell with 📞 Call back.', 'When a call to the dispatch line is missed and nobody calls that number back (and nobody marks it ✓ Handled in To do) within 10 minutes, the bell shows "Missed call from <name> 10 min ago — not called back yet" with a sound and 📞 Call back. The person on duty gets it on their phone the same way as other office alerts. One reminder per missed call. It goes away by itself once someone calls them back. Not on Shabbos or Yom Tov.', 'new'],
+      ['Office', '📵 Missed call not called back after 10 minutes: a reminder in the 🔔 bell with 📞 Call back.', 'When a call to the dispatch line is missed and nobody calls that number back (and nobody marks it ✓ Handled in To do) within 10 minutes, the bell shows "Missed call from <name> 10 min ago — not called back yet" with a sound and 📞 Call back. The person on duty gets it on their phone the same way as other office alerts. One reminder per missed call. It goes away by itself once someone calls them back. Not on Shabbos or Yom Tov.', 'new', ['bf-calls2-callback-alert']],
       // Nov 3 client: smart driver finder
-      ['Office', '🔎 Find a driver on an open pickup: the best drivers to ask, with the reason in plain words.', 'On a pickup that still needs a driver, tap 🔎 Find a driver (next to Assign Driver). You get a list, best first, like "2.1 mi away · on call now · says yes 7 of 10 · free today". It counts how close they are (their shared location in the last 3 hours, else their home), whether they are on call now, how often they say yes and how fast, and how many pickups they already have today. Only drivers we may text now are listed (their quiet times, away, paused and other settings are kept). 📞 Call rings through the office phone. 💬 Text opens a ready message with the store and time — change it if you like; nothing is sent until you press Send.', 'new'],
+      ['Office', '🔎 Find a driver on an open pickup: the best drivers to ask, with the reason in plain words.', 'On a pickup that still needs a driver, tap 🔎 Find a driver (next to Assign Driver). You get a list, best first, like "2.1 mi away · on call now · says yes 7 of 10 · free today". It counts how close they are (their shared location in the last 3 hours, else their home), whether they are on call now, how often they say yes and how fast, and how many pickups they already have today. Only drivers we may text now are listed (their quiet times, away, paused and other settings are kept). 📞 Call rings through the office phone. 💬 Text opens a ready message with the store and time — change it if you like; nothing is sent until you press Send.', 'new', ['bf-disp-finder']],
       // Nov 3 client: two titles "Your pickups" and "My pickups" looked alike
-      ['Drivers', 'Home: today\'s pickups are titled "Today".', 'The top of the driver Home screen said "Your pickups" right above "My pickups". The top one is now "Today" (what you have going now), and "My pickups" lists the coming days.'],
+      ['Drivers', 'Home: today\'s pickups are titled "Today".', 'The top of the driver Home screen said "Your pickups" right above "My pickups". The top one is now "Today" (what you have going now), and "My pickups" lists the coming days.', 'change', ['bf-yakov-home']],
       // Nov 3 client: advanced dispatching — one dispatcher inbox
-      ['Office', '✅ To do: one list of everything waiting for the dispatcher, on Now and on My Dispatch.', 'Missed calls nobody called back, texts to the office number nobody answered, driver text and WhatsApp replies waiting, food donation emails still New, and open alerts (a pickup that needs a driver, a driver gave one back…). Oldest first. The waiting time turns orange after 10 minutes and red after 30. Each row has 📞 Call, 💬 Text, Open and ✓ Handled. Handled takes it off the list for everyone (it saves who and when). Things also leave by themselves once you call back, text back or a driver takes the pickup.', 'new'],
+      ['Office', '✅ To do: one list of everything waiting for the dispatcher, on Now and on My Dispatch.', 'Missed calls nobody called back, texts to the office number nobody answered, driver text and WhatsApp replies waiting, food donation emails still New, and open alerts (a pickup that needs a driver, a driver gave one back…). Oldest first. The waiting time turns orange after 10 minutes and red after 30. Each row has 📞 Call, 💬 Text, Open and ✓ Handled. Handled takes it off the list for everyone (it saves who and when). Things also leave by themselves once you call back, text back or a driver takes the pickup.', 'new', ['bf-disp-todo']],
       // Nov 3 client: dispatcher reports
-      ['Office', 'Dispatchers → Reports (admins): what each dispatcher did today, in 7 or 31 days.', 'One line per dispatcher: hours on shift, calls answered (and talk time), calls missed and how many were called back and how fast, calls made from the app, texts sent, to-dos handled, pickups they assigned, and pickups that got a driver on their shift — plus a one-line summary. Calls count for whoever was on the dispatch shift then. How long a call rang isn\'t in the phone system\'s history, so it isn\'t shown.', 'new'],
+      ['Office', 'Dispatchers → Reports (admins): what each dispatcher did today, in 7 or 31 days.', 'One line per dispatcher: hours on shift, calls answered (and talk time), calls missed and how many were called back and how fast, calls made from the app, texts sent, to-dos handled, pickups they assigned, and pickups that got a driver on their shift — plus a one-line summary. Calls count for whoever was on the dispatch shift then. How long a call rang isn\'t in the phone system\'s history, so it isn\'t shown.', 'new', ['bf-disp-reports']],
       // Nov 3 client: one-tap call notes
-      ['Office', '📝 How did the call go? One tap: Will take it · No answer · Can\'t · Left message · Other…', 'After you press 📞 Call in the app, a small box asks how it went. You can add a short note and pick which of today\'s pickups it was about. A driver\'s note goes in his call log. The answer then shows on that call in Dispatchers → Now and Calls. Older calls have a 📝 Note button.', 'new'],
+      ['Office', '📝 How did the call go? One tap: Will take it · No answer · Can\'t · Left message · Other…', 'After you press 📞 Call in the app, a small box asks how it went. You can add a short note and pick which of today\'s pickups it was about. A driver\'s note goes in his call log. The answer then shows on that call in Dispatchers → Now and Calls. Older calls have a 📝 Note button.', 'new', ['bf-disp-call-note-after-call']],
       // Nov 3 client: advanced dispatching — text tools
-      ['Office', 'New text to the office number: a 🔔 alert and a pop-up with the person\'s name and 💬 Reply.', 'When someone texts (845) 363-5323, the bell gets "New text from …" with a sound, and a pop-up shows the text. 💬 Reply opens the conversation right there. The alert goes away by itself once someone in the office texts them back.', 'new'],
-      ['Office', 'Each text we send shows who sent it ("Yakov S.") under the bubble.', 'Texts from the office number now record which login sent them. The name shows in small letters under our green bubbles. Automatic texts say "Automatic". Older texts (before today) have no name.', 'new'],
+      ['Office', 'New text to the office number: a 🔔 alert and a pop-up with the person\'s name and 💬 Reply.', 'When someone texts (845) 363-5323, the bell gets "New text from …" with a sound, and a pop-up shows the text. 💬 Reply opens the conversation right there. The alert goes away by itself once someone in the office texts them back.', 'new', ['bf-disp-office-text-alert']],
+      ['Office', 'Each text we send shows who sent it ("Yakov S.") under the bubble.', 'Texts from the office number now record which login sent them. The name shows in small letters under our green bubbles. Automatic texts say "Automatic". Older texts (before today) have no name.', 'new', ['bf-disp-text-thread']],
       ['Office', 'Quick replies above the text box: "Thank you!", "A driver is on the way.", "We\'ll call you back soon."', 'Tap one and it goes in the box, ready to change or send. Admins can change the list: tap Edit next to the buttons (one per line, up to 12).', 'new'],
-      ['Office', '🚚 Make a pickup from a text.', 'In a text conversation, 🚚 Make a pickup opens the new-pickup form filled in from the text: name, phone, the address if the text has one, and what they wrote. Check it and press Save — nothing is made until you do.', 'new'],
+      ['Office', '🚚 Make a pickup from a text.', 'In a text conversation, 🚚 Make a pickup opens the new-pickup form filled in from the text: name, phone, the address if the text has one, and what they wrote. Check it and press Save — nothing is made until you do.', 'new', ['bf-disp-make-pickup']],
       // Nov 3 Yakov: driver app clean-up
       ['Drivers', 'Home shows the driver\'s full name and unit number.', 'The top of Home now says the driver\'s full name and unit number, like "Yakov Taub #20" (no "Shalom"). No unit number = just the name.'],
       // Nov 3 Yakov:
@@ -280,26 +1384,26 @@ const RELEASES_SRC: Release[] = [
       // Nov 3 Yakov:
       ['Drivers', 'Home: "Coming up" is now called "My pickups".', 'Same list as before (the driver\'s own pickups in the next few days), new title.'],
       // Nov 3 Yakov:
-      ['Drivers', 'Activity: no Hours tile.', 'My Activity shows three tiles: Pickups, Miles and Stores. The time per trip is gone from the list too.'],
+      ['Drivers', 'Activity: no Hours tile.', 'My Activity shows three tiles: Pickups, Miles and Stores. The time per trip is gone from the list too.', 'change', ['bf-yakov-activity']],
       // Nov 3 Yakov:
       ['Drivers', 'Drivers are no longer asked "How far did you drive?".', 'After Delivered the app says "Thank you! Delivery saved." and goes back to Home. No miles / minutes page.'],
       // Nov 3 Yakov:
       ['Drivers', 'Miles are counted by themselves.', 'Every done pickup gets miles, however it was finished: Delivered in the app, "DONE" by text, by the office, auto-close or the kiosk (also for drivers who only use texts). Miles = Google Maps driving route from the pickup place to the drop-off center (3 Regina Road, Airmont). If the driver shared his location for that whole trip, the real GPS miles are used instead. If Google can\'t answer, it saves an estimate (straight line × 1.25). More than one stop = stop to stop, then to 3 Regina; a delivery = 3 Regina to the family. Miles show for each pickup in My Activity and on the office driver profile (Recent pickups). Older pickups show the estimate. Miles a driver typed before are kept.'],
       // Nov 3 Yakov:
-      ['Drivers', 'My profile: no Settings or My application rows at the top.', 'My profile starts with Share your location, then the photo and contact details. Settings is still in the ☰ menu.'],
+      ['Drivers', 'My profile: no Settings or My application rows at the top.', 'My profile starts with Share your location, then the photo and contact details. Settings is still in the ☰ menu.', 'change', ['bf-yakov-profile']],
       // Nov 3 Yakov:
-      ['Drivers', 'Menu: "My application" is gone.', 'The ☰ menu no longer has My application.'],
+      ['Drivers', 'Menu: "My application" is gone.', 'The ☰ menu no longer has My application.', 'change', ['bf-yakov-menu']],
       // Nov 3 Yakov:
       ['Drivers', 'Settings: no My application / My profile links at the bottom.', 'The two link rows at the bottom of Settings are gone.'],
       // Nov 3 Yakov:
-      ['Drivers', 'My application: no "Update my answers" button.', 'Drivers can\'t change their sign-up answers in the app any more. The office can still edit them (driver profile → Application → Edit answers).'],
+      ['Drivers', 'My application: no "Update my answers" button.', 'Drivers can\'t change their sign-up answers in the app any more. The office can still edit them (driver profile → Application → Edit answers).', 'change', ['bf-yakov-application']],
       // Nov 3 Yakov:
-      ['Drivers', 'Pickups: "Mine" is now "Active pickups", with all the details.', 'Each of the driver\'s own active pickups shows the contact name and phone (tap to call), other contacts, the note from the store, and the Steps (Store posted it / You took it / On the way / Picked up / Delivered). Tap the pickup for the full page as before.'],
+      ['Drivers', 'Pickups: "Mine" is now "Active pickups", with all the details.', 'Each of the driver\'s own active pickups shows the contact name and phone (tap to call), other contacts, the note from the store, and the Steps (Store posted it / You took it / On the way / Picked up / Delivered). Tap the pickup for the full page as before.', 'change', ['bf-yakov-active-pickups']],
       // Nov 3 client: "I want to see more history"
-      ['Office', 'Calls: Yesterday, 90 days and 6 months, plus search.', 'Dispatchers → Calls has Today, Yesterday, 7 days, 31 days, 90 days and 6 months, a search by name or number, and a count. On Now, "Yesterday" shows yesterday\'s calls and tiles. Older calls keep loading in the background until 6 months back.', 'new'],
+      ['Office', 'Calls: Yesterday, 90 days and 6 months, plus search.', 'Dispatchers → Calls has Today, Yesterday, 7 days, 31 days, 90 days and 6 months, a search by name or number, and a count. On Now, "Yesterday" shows yesterday\'s calls and tiles. Older calls keep loading in the background until 6 months back.', 'new', ['bf-simp-calls-history']],
       // Nov 3 client: "when I click to send a message … a delay till it opens"
-      ['Office', '💬 Text opens right away as a pop-up, and your message shows the moment you press Send.', 'Before, 💬 Text first switched to Dispatchers → Texts and then loaded. Now it opens a pop-up over the screen you\'re on, ready to type. Your text shows at once marked "sending…" and turns "sent" (Reliable takes about a second). If it fails, it says so: tap it to try again. Enter sends; Shift+Enter makes a new line. The texts list also loads faster.'],
-      ['Office', 'Texts show the office number: (845) 363-5323.', 'The Texts title and the reply box say which number the text goes out from.'],
+      ['Office', '💬 Text opens right away as a pop-up, and your message shows the moment you press Send.', 'Before, 💬 Text first switched to Dispatchers → Texts and then loaded. Now it opens a pop-up over the screen you\'re on, ready to type. Your text shows at once marked "sending…" and turns "sent" (Reliable takes about a second). If it fails, it says so: tap it to try again. Enter sends; Shift+Enter makes a new line. The texts list also loads faster.', 'change', ['bf-nov3-text-popup-sent']],
+      ['Office', 'Texts show the office number: (845) 363-5323.', 'The Texts title and the reply box say which number the text goes out from.', 'change', ['bf-nov2-texts']],
       // HOLD (Nov 3): group members regardless of On the fly — waiting for Yakov; item removed until it ships
       // Nov 3 client: speed
       ['Office', 'The office portal opens faster and checks the server less often.', 'The Live Board loads less than half the code it used to; each other page loads its part the first time you open it (a short "Loading…"), and starts loading as soon as you point at its menu button. The board no longer downloads old cancelled pickups, and the Texts & WhatsApp list answers quicker. When the portal is in a browser tab you\'re not looking at, it stops checking for new things and catches up the moment you come back (alerts with sound on still check every 25 s). The unread-chat and bug-report counts, the texts-paused banner, the office Texts list and open Texts / WhatsApp conversations now refresh every 30–60 seconds.', 'change'],
@@ -320,7 +1424,7 @@ const RELEASES_SRC: Release[] = [
     title: 'Texts from the office number',
     items: [
       // Nov 2 client: "send someone a message here or there … integrate it"
-      ['Office', 'Text anyone from the office number: Dispatchers → Texts, and 💬 Text buttons.', 'Dispatchers → Texts (dispatchers: on My Dispatch) lists the office number\'s text conversations, newest first, with unread counts; open one to read it and reply. "New text to a number" starts one. 💬 Text sits next to 📞 Call on driver cards and on every call in the calls list. Texts go out from the office number through the phone system (driver pickup texts stay on the usual texting service). The list refreshes every 20 seconds.', 'new'],
+      ['Office', 'Text anyone from the office number: Dispatchers → Texts, and 💬 Text buttons.', 'Dispatchers → Texts (dispatchers: on My Dispatch) lists the office number\'s text conversations, newest first, with unread counts; open one to read it and reply. "New text to a number" starts one. 💬 Text sits next to 📞 Call on driver cards and on every call in the calls list. Texts go out from the office number through the phone system (driver pickup texts stay on the usual texting service). The list refreshes every 20 seconds.', 'new', ['bf-nov2-texts']],
       ['Office', 'Phone settings: a "Dispatch line key" just for forwarding.', 'The main connection can now be an admin login (like 104), so the app gets every call and text live, while forwarding uses the dispatch extension\'s own key (103).', 'new'],
       // Nov 2 client: "All I want is recordings from extension 103 and history from extension 103"
       ['Office', 'Calls and recordings: only the dispatch extension (103).', 'The calls list, talk time and ▶ Listen now cover only calls on the dispatch extension — never other extensions\' calls or recordings. The copies of other extensions\' calls the app had kept are removed (Reliable keeps its own).', 'change'],
@@ -332,7 +1436,7 @@ const RELEASES_SRC: Release[] = [
     title: 'Calls list, tidier',
     items: [
       // Nov 2 client screenshot of Today's calls
-      ['Office', 'Today\'s calls: right counts, one row per call, names instead of cell numbers; tap a tile to see those calls.', 'Answered and Missed count incoming calls only. Door-phone calls show as 🚪 Front Door; other extension-to-extension calls are hidden. A call that rang two phones shows once. "Answered by" shows a name (or "a cell") — never a personal cell number. Talk time over an hour reads like 2h 13m. Tap a tile (Missed, Not called back…) to list just those calls. ▶ Listen now plays the recording (it said "no recording" before by mistake).', 'fix'],
+      ['Office', 'Today\'s calls: right counts, one row per call, names instead of cell numbers; tap a tile to see those calls.', 'Answered and Missed count incoming calls only. Door-phone calls show as 🚪 Front Door; other extension-to-extension calls are hidden. A call that rang two phones shows once. "Answered by" shows a name (or "a cell") — never a personal cell number. Talk time over an hour reads like 2h 13m. Tap a tile (Missed, Not called back…) to list just those calls. ▶ Listen now plays the recording (it said "no recording" before by mistake).', 'fix', ['bf-nov2-dispatch-calls']],
     ],
   },
   {
@@ -350,7 +1454,7 @@ const RELEASES_SRC: Release[] = [
     title: 'Dispatchers screen, cleaner',
     items: [
       // Nov 2 client: "make the dispatcher screen better … the turn forwarding off button looks too low down"
-      ['Office', 'Dispatchers → Now: a big "Dispatch calls go to" card, Call someone, and today\'s calls as tiles.', 'The top card shows who gets dispatch calls right now (green when forwarding is on), with "I\'m dispatching now" and "Turn forwarding off" right under it. The admin options (forward to a number, the schedule switch, the backup) fold under "Change forwarding". New "📞 Call someone": type a number and it calls from the office number. Today\'s calls show as big number tiles. "Ring me at…" lists only real people\'s phones. Dispatchers see the name, not the phone number.', 'change'],
+      ['Office', 'Dispatchers → Now: a big "Dispatch calls go to" card, Call someone, and today\'s calls as tiles.', 'The top card shows who gets dispatch calls right now (green when forwarding is on), with "I\'m dispatching now" and "Turn forwarding off" right under it. The admin options (forward to a number, the schedule switch, the backup) fold under "Change forwarding". New "📞 Call someone": type a number and it calls from the office number. Today\'s calls show as big number tiles. "Ring me at…" lists only real people\'s phones. Dispatchers see the name, not the phone number.', 'change', ['bf-nov2-dispatch-now']],
     ],
   },
   {
@@ -360,7 +1464,7 @@ const RELEASES_SRC: Release[] = [
       // Nov 2 client: "one new tab … Dispatchers … all the settings and reports and activity in one place"
       ['Office', 'Admin → Dispatchers now opens on "Now", with "Calls" and "Phone settings".', 'Now: where dispatch calls go (forwarding, I\'m dispatching now) and today\'s calls (in, answered, missed, voicemail, called out). Calls: every call of the last day / week / month, who was on shift, Listen to voicemails, Call back missed calls. Phone settings: the Reliable connection (admins). Roster, Shifts and Logins are still there. Reports come next.', 'new'],
       // Nov 2 client: "make a new dispatcher view … easier access … not give access to certain settings … confirmation"
-      ['Office', 'Dispatchers get "My Dispatch": where calls go, I\'m dispatching now, and their calls — no settings.', 'A dispatcher login opens My Dispatch: who dispatch calls go to now, a big "📲 I\'m dispatching now", today\'s calls (answered / missed / voicemail) with Call back and Listen, and all calls of the week. Phone settings, forwarding numbers and the schedule switch stay admin-only. Turning forwarding off, forwarding to a number, the schedule switch and Subscribe again now ask "Are you sure?" first.', 'new'],
+      ['Office', 'Dispatchers get "My Dispatch": where calls go, I\'m dispatching now, and their calls — no settings.', 'A dispatcher login opens My Dispatch: who dispatch calls go to now, a big "📲 I\'m dispatching now", today\'s calls (answered / missed / voicemail) with Call back and Listen, and all calls of the week. Phone settings, forwarding numbers and the schedule switch stay admin-only. Turning forwarding off, forwarding to a number, the schedule switch and Subscribe again now ask "Are you sure?" first.', 'new', ['bf-nov2-dispatcher-home']],
       // Nov 2 client: "it should really say the name of the person who forwarded it"
       ['Texts', 'The office alert for a *NN message says who sent it.', 'Was: "Dispatcher forwarded a message to Unit #20". Now: "Yakov S. forwarded a message to #20 (Moshe): …" — the name of the dispatcher whose phone sent it.', 'fix'],
     ],
@@ -387,11 +1491,11 @@ const RELEASES_SRC: Release[] = [
     title: 'Smarter call pop-up',
     items: [
       // Nov 2 client: "a smarter pop-up … if we have this number on file, it should suggest it"
-      ['Office', 'The call pop-up suggests who an unknown caller may be.', 'When a number is not a driver, store or donor on file, the pop-up looks everywhere else: a contact on a store\'s pickup or steady pickup ("Maybe Hive Deli" + an Open button), a store we\'re talking to, a donation email, their WhatsApp name, their last text to us. A driver calling with no pickup today also shows how many pickups still need a driver.', 'new'],
+      ['Office', 'The call pop-up suggests who an unknown caller may be.', 'When a number is not a driver, store or donor on file, the pop-up looks everywhere else: a contact on a store\'s pickup or steady pickup ("Maybe Hive Deli" + an Open button), a store we\'re talking to, a donation email, their WhatsApp name, their last text to us. A driver calling with no pickup today also shows how many pickups still need a driver.', 'new', ['bf-nov2-call-popup']],
       // Nov 2 client: "I don't see the button to call someone" / "it should be based on my login"
-      ['Office', 'Driver card: a 📞 Call button, and "Ring me at…" for each login.', 'Open a driver: 📞 Call rings your office phone first; pick it up and it calls the driver, who sees the office number. "Ring me at…" picks which extension rings for YOUR calls (saved for your login); not picked = the shared dispatch phone. Reliable rings an extension first, not a cell number.', 'new'],
+      ['Office', 'Driver card: a 📞 Call button, and "Ring me at…" for each login.', 'Open a driver: 📞 Call rings your office phone first; pick it up and it calls the driver, who sees the office number. "Ring me at…" picks which extension rings for YOUR calls (saved for your login); not picked = the shared dispatch phone. Reliable rings an extension first, not a cell number.', 'new', ['bf-nov2-call-from-card', 'bf-nov2-ring-me-at']],
       // Nov 2 client: "one extension for the whole dispatching … a few dispatchers"
-      ['Office', 'Dispatch calls forward to whoever is dispatching.', 'Settings → ☎️ Office phone → "📲 Dispatch calls forward to": the dispatch line (ext 103) forwards to a cell — automatically by the Dispatching Shifts schedule, or "📲 I\'m dispatching now" (until the next shift), or an admin types a number. A backup number for when nobody is on shift. The first time, an admin confirms the phone options to keep (copied from Reliable), so nothing else on the phone changes.', 'new'],
+      ['Office', 'Dispatch calls forward to whoever is dispatching.', 'Settings → ☎️ Office phone → "📲 Dispatch calls forward to": the dispatch line (ext 103) forwards to a cell — automatically by the Dispatching Shifts schedule, or "📲 I\'m dispatching now" (until the next shift), or an admin types a number. A backup number for when nobody is on shift. The first time, an admin confirms the phone options to keep (copied from Reliable), so nothing else on the phone changes.', 'new', ['bf-nov2-dispatch-forward']],
     ],
   },
   {
@@ -399,7 +1503,7 @@ const RELEASES_SRC: Release[] = [
     title: 'Store reminder before pickup',
     items: [
       // Nov 2 client: "remind them 2 hours before, they'll put everything in boxes"
-      ['Stores', 'Stores can get a reminder text before each pickup — your own message, your own timing.', 'Store profile → "⏰ Reminder before pickup": turn it on, pick how long before (30 minutes to 4 hours) and write the message ({time} = the pickup time). Example: "Zeh L\'Zeh: Reminder — our driver is coming for your food today at 4:00 PM. Please have it packed and ready. Thank you!" One text per pickup, at any hour (night pickups too); not on Shabbos / Yom Tov, not while a "food today?" question is waiting, and not if the store turned texts off. Off for every store until you turn it on.', 'new'],
+      ['Stores', 'Stores can get a reminder text before each pickup — your own message, your own timing.', 'Store profile → "⏰ Reminder before pickup": turn it on, pick how long before (30 minutes to 4 hours) and write the message ({time} = the pickup time). Example: "Zeh L\'Zeh: Reminder — our driver is coming for your food today at 4:00 PM. Please have it packed and ready. Thank you!" One text per pickup, at any hour (night pickups too); not on Shabbos / Yom Tov, not while a "food today?" question is waiting, and not if the store turned texts off. Off for every store until you turn it on.', 'new', ['bf-nov2-store-reminder']],
       // Nov 2 client: "a big Pause button in the beginning … we want it to be a hidden setting"
       ['Drivers', 'Pause is no longer a big button on the driver Home screen.', 'Drivers who want a break find it at the bottom of Settings: a small "Need a break? Pause pickup messages" link. While paused, Home and Settings still show "Paused" with Resume.', 'change'],
     ],
@@ -409,7 +1513,7 @@ const RELEASES_SRC: Release[] = [
     title: 'Pickup from email: address; Today list cleaner',
     items: [
       // Nov 1 client: "Why u no put in the address?"
-      ['Office', 'Make a pickup from an email now fills in the address from the email text.', 'If the email says "at 3 Regina in Airmont" or "12 Main St, Monsey", the Pickup address is filled in for you (check it). The office phone in a staff signature is no longer used as the contact phone, and "Hi" is left out of the food line.', 'fix'],
+      ['Office', 'Make a pickup from an email now fills in the address from the email text.', 'If the email says "at 3 Regina in Airmont" or "12 Main St, Monsey", the Pickup address is filled in for you (check it). The office phone in a staff signature is no longer used as the contact phone, and "Hi" is left out of the food line.', 'fix', ['bf-donation-2-pickup']],
       // Nov 1 client: "Why u show by pickups, its one time cancel or always?" → hide them
       ['Office', 'Pickups → Today no longer shows days taken off a steady schedule.', 'When a steady pickup no longer runs on a day (the schedule was changed), that day is not a real cancellation, so it no longer shows in Today. One-time cancellations (like a store saying no food today) still show. All of them stay in History.', 'change'],
     ],
@@ -421,7 +1525,7 @@ const RELEASES_SRC: Release[] = [
       // Oct 31 client: greyed-out "Make name tags" button
       ['Office', '"Make name tags" says what to do when nobody is ticked.', 'Before, the button was just grey. Now tapping it with no drivers ticked says: tick the box next to each driver first.', 'fix'],
       // Nov 1 client: "Can we reply from the dispatch email? … automate creating a pickup with our approval"
-      ['Office', 'Food Donations: reply from the dispatch email, and make a pickup from an email.', 'Open a donation email: type your reply and tap Send reply — it goes out from dispatch@ as a reply to their email, and shows under the email (who sent it, when). "🚚 Make a pickup from this" opens the New pickup form already filled in (store if their email matches a store, contact name, phone from the email, the food), you check it and tap Create; the email moves to Pickup created. Google alerts and "no-reply" emails no longer count as donations and no longer text the office.', 'new'],
+      ['Office', 'Food Donations: reply from the dispatch email, and make a pickup from an email.', 'Open a donation email: type your reply and tap Send reply — it goes out from dispatch@ as a reply to their email, and shows under the email (who sent it, when). "🚚 Make a pickup from this" opens the New pickup form already filled in (store if their email matches a store, contact name, phone from the email, the food), you check it and tap Create; the email moves to Pickup created. Google alerts and "no-reply" emails no longer count as donations and no longer text the office.', 'new', ['bf-donation-1-reply']],
     ],
   },
   {
@@ -437,9 +1541,9 @@ const RELEASES_SRC: Release[] = [
     title: 'Classier name tags',
     items: [
       // Oct 31 client: "make the name tags a little bit more classy looking, that the people should feel better" → chose cream & gold
-      ['Office', 'Name tags have a new cream & gold look.', 'Cream card with a thin gold frame, the first name large in our heading font, the last name under it, a round photo with a gold ring, "Driver No. 20", and a small QR code in the corner for the kiosk. Make them as before: Drivers → tick drivers → Make name tags.', 'change'],
+      ['Office', 'Name tags have a new cream & gold look.', 'Cream card with a thin gold frame, the first name large in our heading font, the last name under it, a round photo with a gold ring, "Driver No. 20", and a small QR code in the corner for the kiosk. Make them as before: Drivers → tick drivers → Make name tags.', 'change', ['bf-t1-cream-gold']],
       ['Office', 'Name tags: Save as PDF button.', 'Next to Print there is now "Save as PDF". It opens the print window with a clear file name (Zeh L\'Zeh name tags + date); set Destination to Save as PDF. Good for sending the tags to a print shop.', 'new'],
-      ['Drivers', 'Fit the photo: zoom in and choose the part.', 'After taking or picking a profile photo, a round "Fit your photo" window opens: drag to move, the slider (or two fingers) to zoom, then Use photo. A saved photo has a new Adjust button to fit it again. The same round photo shows on the name tag.', 'new'],
+      ['Drivers', 'Fit the photo: zoom in and choose the part.', 'After taking or picking a profile photo, a round "Fit your photo" window opens: drag to move, the slider (or two fingers) to zoom, then Use photo. A saved photo has a new Adjust button to fit it again. The same round photo shows on the name tag.', 'new', ['bf-nametag-4-crop']],
     ],
   },
   {
@@ -452,7 +1556,7 @@ const RELEASES_SRC: Release[] = [
       ['Office', 'Food to handle is for office logins only (for now).', 'The Center Help people no longer see Food to handle in their app, and there is no Food to handle link in the driver app. The office opens it from the office menu as before.', 'change'],
       ['Drivers', 'Driver view shows exactly what a driver sees.', 'An office person who switches to "Driver view" now gets the regular driver screens only: opening a pickup shows the driver page (Take, call the store), not the office page. Switch back with the Dispatcher view button.', 'fix'],
       // Oct 31 client: "Can you see how the labels actually print? Is there a way that we can log it and see it?"
-      ['Kiosk', 'Printed labels log: see every kiosk print.', 'Kiosk Activity → Printed labels shows each print: who, which store, how many printed, how it was sent (straight to the printer / through the server / print dialog), any error, and the first label as it was sent. It shows what was sent, not the paper itself. The kiosk tablet starts logging with the next app build.', 'new'],
+      ['Kiosk', 'Printed labels log: see every kiosk print.', 'Kiosk Activity → Printed labels shows each print: who, which store, how many printed, how it was sent (straight to the printer / through the server / print dialog), any error, and the first label as it was sent. It shows what was sent, not the paper itself. The kiosk tablet starts logging with the next app build.', 'new', ['bf-cat-print-log']],
     ],
   },
   {
@@ -1452,8 +2556,6 @@ const kindCounts = (items: Item[]) => {
   for (const it of items) c[kindOf(it)] += 1;
   return c;
 };
-const countsLine = (c: Record<Kind, number>) => KINDS.filter((k) => c[k] > 0)
-  .map((k) => `${c[k]} ${c[k] === 1 ? KIND_META[k].one : KIND_META[k].many}`).join(' · ');
 const fmtWhen = (iso: string) => new Date(`${iso}:00`).toLocaleString('en-US', {
   weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true,
 });
@@ -1514,31 +2616,11 @@ export function WhatsNewPanel({ mode = 'admin', showComingSoon = true, newSince,
         && (!q.trim() || `${t} ${d ?? ''} ${KIND_META[kd].words}`.toLowerCase().includes(q.trim().toLowerCase()));
     }),
   })).filter((r) => r.items.length > 0), [area, kind, q, list]);
-  const total = list.reduce((n, r) => n + r.items.length, 0);
   const allCounts = useMemo(() => kindCounts(list.flatMap((r) => r.items)), [list]); // Oct 14 client
 
   return (
     <div className="space-y-4">
-      <div className="rounded-[14px] border border-line bg-paper px-4 py-3">
-        <div className="text-[14px] font-extrabold text-ink">Go-live dates</div>
-        <div className="text-[12px] text-muted mb-2">Every update that reached the live site, newest first ({total} updates: {countsLine(allCounts)}). Tap an update with an arrow to read more.</div>
-        <table className="w-full text-[13px]">
-          <tbody>
-            {list.map((r) => (
-              <tr key={r.liveAt ?? r.title} className="border-t border-line first:border-t-0">
-                <td className="py-1.5 pr-3 font-bold whitespace-nowrap align-top">{r.liveAt ? fmtWhen(r.liveAt) : <span className="text-[#9a7415]">{soon}</span>}</td>
-                <td className="py-1.5 pr-3 text-ink">{r.title}</td>
-                {/* Oct 14 client: e.g. "7 updates · 4 new · 1 fix · 2 changes" */}
-                <td className="py-1.5 text-right text-muted align-top">
-                  <div className="whitespace-nowrap">{r.items.length} updates</div>
-                  <div className="text-[11.5px]">{countsLine(kindCounts(r.items))}</div>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-
+      {/* Nov 11 client: removed the "Go-live dates" table at the top; each update below shows its own Live date. */}
       <div className="flex flex-wrap items-center gap-2">
         {(['All', ...AREAS] as const).map((a) => (
           <button key={a} onClick={() => setArea(a)}

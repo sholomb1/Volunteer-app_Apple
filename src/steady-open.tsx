@@ -133,7 +133,7 @@ export function SteadyOpenBox({ steadyId }: { steadyId: number }) {
                   </div>
                   <button type="button" onClick={() => setEdit({ key: g.key, from: g.from < today ? today : g.from, to: g.to })}
                           className="shrink-0 text-[11.5px] font-bold text-forest underline">Change dates</button>
-                  <button type="button" title="Remove — put him back on those days" disabled={busy}
+                  <button type="button" title="Remove — put them back on those days" disabled={busy}
                           onClick={() => { void uiConfirm(`Remove ${daysLabel(g.from, g.to)}? ${g.names.join(', ')} will be put back on the days that are still open with no other driver.`).then((ok) => { if (ok) remove.mutate(g); }); }}
                           className="haptic grid h-7 w-7 shrink-0 place-items-center rounded-full bg-clay-soft text-clay hover:bg-clay/20">
                     <X size={13} />
@@ -183,7 +183,7 @@ export function SteadyOpenBox({ steadyId }: { steadyId: number }) {
       )}
       {msg && !err && <p className="text-[12px] font-semibold text-forest">✓ {msg}</p>}
       {err && <p className="text-[12px] text-clay">{err.message}</p>}
-      <p className="text-[11px] text-muted italic">Works right away — no need to press Save. ✕ puts him back on the days still open with no other driver.</p>
+      <p className="text-[11px] text-muted italic">Works right away — no need to press Save. ✕ puts them back on the days still open with no other driver.</p>
     </div>
   );
 }

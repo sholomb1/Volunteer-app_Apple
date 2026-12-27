@@ -9,6 +9,9 @@
  * where to park / go in, food types, about how much, optional backup contact.
  * Dropped: hours, latest cutoff, load help, cold-chain notes, frequency,
  * WhatsApp / call choices.
+ *
+ * Dec 26 owner ("kiosk vol signup shjould be full reg and store"): the questions are SupplierRegistrationForm, so the
+ * kiosk's New Store screen (kiosk-modes.tsx) asks exactly the same ones and sends the same body.
  */
 import { AddressAutocomplete } from '../address-autocomplete';
 // Oct 11 client: type the store name, pick it, the address (and map spot) fill in.
@@ -23,6 +26,29 @@ type FoodType = 'refrigerated' | 'frozen' | 'dry' | 'prepared' | 'produce' | 'ba
 const EMAIL_OK = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export function SupplierRegistration() {
+  const [done, setDone] = useState(false);
+  if (done) return <ThankYou kind="supplier" />;
+
+  return (
+    <FormShell
+      eyebrow="Zeh L'Zeh · Store sign-up"
+      title="Tell us about your store"
+      lede="A few quick questions so our drivers can pick up your extra food."
+    >
+      <SupplierRegistrationForm submitLabel="Send sign-up"
+        onSubmit={async (body) => {
+          await api('/api/public/sup-registration', { method: 'POST', body: JSON.stringify(body) });
+          setDone(true);
+        }} />
+    </FormShell>
+  );
+}
+
+/** Dec 26 owner: the store sign-up questions (website + kiosk). `onSubmit` gets the body the website always posted. */
+export function SupplierRegistrationForm({ onSubmit, submitLabel }: {
+  onSubmit: (body: Record<string, any>) => Promise<void>;
+  submitLabel: string;
+}) {
   const [storeName, setStoreName]              = useState('');
   const [address, setAddressRaw]               = useState('');
   const [geo, setGeo]                          = useState<{ latitude: number; longitude: number } | null>(null);
@@ -46,7 +72,6 @@ export function SupplierRegistration() {
 
   const [busy, setBusy] = useState(false);
   const [err, setErr]   = useState<string | null>(null);
-  const [done, setDone] = useState(false);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -58,31 +83,20 @@ export function SupplierRegistration() {
     if (backupContactPhone.trim() && !phoneOk(backupContactPhone)) { setErr(`Backup phone: ${PHONE_HELP}`); return; }
     setBusy(true); setErr(null);
     try {
-      await api('/api/public/sup-registration', {
-        method: 'POST',
-        body: JSON.stringify({
-          storeName: storeName.trim(), address: address.trim(),
-          primaryContactName: primaryContactName.trim(), primaryContactPhone: primaryContactPhone.trim(),
-          email: email.trim() || null, textsOk,
-          driverDirections: driverDirections.trim(),
-          foodTypes, avgQuantity: avgQuantity.trim(),
-          backupContactName: backupContactName.trim(), backupContactPhone: backupContactPhone.trim(),
-          ...(geo ?? {}),
-        }),
+      await onSubmit({
+        storeName: storeName.trim(), address: address.trim(),
+        primaryContactName: primaryContactName.trim(), primaryContactPhone: primaryContactPhone.trim(),
+        email: email.trim() || null, textsOk,
+        driverDirections: driverDirections.trim(),
+        foodTypes, avgQuantity: avgQuantity.trim(),
+        backupContactName: backupContactName.trim(), backupContactPhone: backupContactPhone.trim(),
+        ...(geo ?? {}),
       });
-      setDone(true);
     } catch (e: any) { setErr(e?.message ?? 'Something went wrong. Please try again.'); }
     finally { setBusy(false); }
   }
 
-  if (done) return <ThankYou kind="supplier" />;
-
   return (
-    <FormShell
-      eyebrow="Zeh L'Zeh · Store sign-up"
-      title="Tell us about your store"
-      lede="A few quick questions so our drivers can pick up your extra food."
-    >
       <form onSubmit={submit}>
         <Section title="Your store">
           <Field label="Store name" htmlFor="sup-name">
@@ -138,8 +152,7 @@ export function SupplierRegistration() {
         </Section>
 
         {err && <p className="text-clay text-[13px] mt-4 font-bold">{err}</p>}
-        <SubmitBar busy={busy} label="Send sign-up" />
+        <SubmitBar busy={busy} label={submitLabel} />
       </form>
-    </FormShell>
   );
 }

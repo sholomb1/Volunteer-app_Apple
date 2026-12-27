@@ -12,18 +12,19 @@
  */
 import { useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { api, isDispatcherLogin } from './api';
+import { isDispatcherLogin } from './api';
+import { summaryPart } from './office-summary'; // Dec 24 speed
 import { callNumber } from './office-phone';
 import { openOfficeText } from './office-texts';
 
 export type NextItem = { kind: 'late' | 'none'; mine: boolean; banner: boolean; who: string; endsAt: string; line: string;
   next: { name: string; startsAt: string; draft: string; phone: string | null } | null };
 const KEY = ['next-check'];
-const load = () => api<{ data: { items: NextItem[] } }>('/api/pbx/next-check');
+const load = () => summaryPart<{ data: { items: NextItem[] } }>('next-check'); // Dec 24 speed: same answer as /api/pbx/next-check, one office request
 const btn = 'haptic rounded-full px-3.5 py-1.5 text-[13px] font-bold';
 
 export function NextDispatcherBanner() {
-  const q = useQuery({ queryKey: KEY, queryFn: load, refetchInterval: 60_000, refetchIntervalInBackground: false, retry: false });
+  const q = useQuery({ queryKey: KEY, queryFn: load, retry: false }); // Dec 24 speed: the office timer refreshes it (60 s, not while hidden)
   const disp = isDispatcherLogin();
   const items = (q.data?.data.items ?? []).filter((x) => x.banner && (x.mine || !disp));
   if (!items.length) return null;

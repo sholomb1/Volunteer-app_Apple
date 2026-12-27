@@ -10,7 +10,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { kiosk, type KioskLine, type KioskStore, type KioskLabel, type KioskPickupOption } from './kiosk-api';
+import { kiosk, pinErrorText, type KioskLine, type KioskStore, type KioskLabel, type KioskPickupOption } from './kiosk-api';
 import { kioskDevice, API_BASE } from '../api';
 import { printLabels, labelPrinter } from './label-print';
 import { AddressAutocomplete } from '../address-autocomplete';
@@ -19,8 +19,10 @@ import { useKioskLockdown, requestKioskFullscreen, buryKioskHistory } from './lo
 import { kioskMode, pinTries } from './kiosk-mode';
 import { dayText, whenAt } from '../display'; // Oct 23 client: same style everywhere
 import { QuickKiosk } from './quick-kiosk'; // Oct 30 client: new approved kiosk design
-import { TapButton } from './tap-button';
+import { TapButton, KeyButton } from './tap-button';
 import { LabelPage } from './label-face';
+import { startPrintQueueDrain } from './print-queue-drain'; // Nov 15 2026: remote-print queue
+import { startApkUpdater } from '../updater/apk-updater'; // Nov 15 2026: self-updating kiosk APK
 
 type PickerDriver = { volunteerId: number; name: string; pendingPickups: number };
 type NameCandidate = { volunteerId: number; name: string };
@@ -91,6 +93,21 @@ export function KioskApp() {
     const t = setTimeout(() => setModeNote(null), 4000);
     return () => clearTimeout(t);
   }, [modeNote]);
+
+  // Nov 15 2026: remote-print queue drain. Only the tablet at 3 Regina (same
+  // LAN as the printer, native LabelPrint plugin available) actually fires;
+  // on anything else startPrintQueueDrain is a no-op. Admin "remote print"
+  // from /dropoff/signin/:id/direct-print enqueues → this polls → native
+  // plugin writes to 192.168.1.192:9100 → ack flips the row to done.
+  useEffect(() => startPrintQueueDrain(secret), [secret]);
+
+  // Nov 15 2026: self-updating kiosk APK. The tablet polls
+  // GET /api/kiosk/apk-version every 2h; when a newer versionCode is
+  // advertised, the native ApkUpdater plugin downloads + SHA256-verifies
+  // the APK and hands it to PackageInstaller. With Device Owner (task #272)
+  // the install is silent; without DO the user sees the system confirm
+  // dialog. No-op on volunteer phones — the guard is Android + canPrintDirect.
+  useEffect(() => startApkUpdater(), []);
 
   // Kiosk-mode CSS on the root html: hide scroll, lock font, disable text-select
   useEffect(() => {
@@ -207,7 +224,7 @@ export function KioskApp() {
   }, [secret]);
 
   // One-time printer config via URL params. Load once with
-  // `?printerHost=192.168.1.2&printerPort=9100` and the tablet persists
+  // `?printerHost=192.168.1.192&printerPort=9100` and the tablet persists
   // the host+port to localStorage. Passing `?printerHost=clear` wipes it.
   useEffect(() => {
     const qs = new URLSearchParams(window.location.search);
@@ -219,6 +236,37 @@ export function KioskApp() {
       if (p) labelPrinter.setPort(Number(p));
     }
   }, []);
+
+  // Admin Panel (classic) and, Dec 24 client, the quick kiosk's Admin screen ("one Admin").
+  const forceRefresh = async () => {
+    // Nuke the SW + all caches, then hard-reload. Belt + suspenders so a
+    // wedged bundle unwedges without the tech coming on-site.
+    try {
+      if ('serviceWorker' in navigator) {
+        const regs = await navigator.serviceWorker.getRegistrations();
+        await Promise.all(regs.map((r) => r.unregister()));
+      }
+      if ('caches' in self) {
+        const keys = await caches.keys();
+        await Promise.all(keys.map((k) => caches.delete(k)));
+      }
+    } catch { /* ignore — reload will still fetch fresh */ }
+    window.location.reload();
+  };
+  const exitKiosk = async () => {
+    // Task #176: release Lock Task Mode BEFORE navigating out so the
+    // OS lets the user leave the app. Best-effort — safe on non-native.
+    try {
+      const kl = (window as any).Capacitor?.Plugins?.KioskLock;
+      if (kl?.stopLockTask) await kl.stopLockTask();
+    } catch { /* ignore */ }
+    kioskDevice.clear();
+    // Oct 11 client: the Admin PIN was just entered, so kiosk mode
+    // ends too (otherwise App.tsx would bounce straight back here).
+    kioskMode.stop();
+    setModeOn(false);
+    window.location.href = window.location.origin + (import.meta.env.BASE_URL || '/');
+  };
 
   if (!secret) {
     return <FullPage><Center><Big>Missing kiosk secret in URL.</Big></Center></FullPage>;
@@ -245,7 +293,20 @@ export function KioskApp() {
           feedback are all inside it now. */}
       {screen.kind === 'welcome' && (CLASSIC
         ? <Welcome onStart={() => setScreen({ kind: 'signin' })} />
-        : <QuickKiosk secret={secret} />)}
+        : <QuickKiosk secret={secret} kioskModeOn={modeOn} onRefresh={() => void forceRefresh()} onExitKiosk={() => void exitKiosk()} onKioskMode={(on) => {
+            // Dec 24 client: kiosk mode on / off is in the quick kiosk's Admin screen now (the Admin PIN was just entered).
+            if (on) {
+              kioskMode.start(secret, window.location.pathname + window.location.search);
+              buryKioskHistory();
+              setModeOn(true);
+              setModeNote('Kiosk mode is ON. To exit: Admin (menu on the right) and the PIN.');
+              requestKioskFullscreen();
+            } else {
+              kioskMode.stop();
+              setModeOn(false);
+              setModeNote('Kiosk mode is OFF. Normal browsing is back.');
+            }
+          }} />)}
       {screen.kind === 'signin'   && <Signin  secret={secret}
         onSigned={(d) => setScreen({ kind: 'stores', dropoffId: d.dropoffId, volunteerName: d.volunteerName, stores: d.stores, lines: [], recentCompleted: d.recentCompleted, allSuppliers: d.allSuppliers })}
         onAdminPick={(p) => setScreen({ kind: 'picker', ...p })}
@@ -319,6 +380,7 @@ export function KioskApp() {
             setScreen({ kind: 'welcome' });
           }}
           onAdmin={() => { setShowHelp(false); setShowAdminPin(true); }}
+          justHelp={!CLASSIC} /* Dec 24 client: the quick kiosk's Admin (menu) has these now; "?" is just help */
         />
       )}
       {showAdminPin && (
@@ -337,41 +399,15 @@ export function KioskApp() {
             setShowAdminPanel(false);
             setScreen({ kind: 'welcome' });
           }}
-          onForceRefresh={async () => {
-            // Nuke the SW + all caches, then hard-reload. Belt + suspenders so a
-            // wedged bundle unwedges without the tech coming on-site.
-            try {
-              if ('serviceWorker' in navigator) {
-                const regs = await navigator.serviceWorker.getRegistrations();
-                await Promise.all(regs.map((r) => r.unregister()));
-              }
-              if ('caches' in self) {
-                const keys = await caches.keys();
-                await Promise.all(keys.map((k) => caches.delete(k)));
-              }
-            } catch { /* ignore — reload will still fetch fresh */ }
-            window.location.reload();
-          }}
-          onExitKiosk={async () => {
-            // Task #176: release Lock Task Mode BEFORE navigating out so the
-            // OS lets the user leave the app. Best-effort — safe on non-native.
-            try {
-              const kl = (window as any).Capacitor?.Plugins?.KioskLock;
-              if (kl?.stopLockTask) await kl.stopLockTask();
-            } catch { /* ignore */ }
-            kioskDevice.clear();
-            // Oct 11 client: the Admin PIN was just entered, so kiosk mode
-            // ends too (otherwise App.tsx would bounce straight back here).
-            kioskMode.stop();
-            setModeOn(false);
-            window.location.href = window.location.origin + (import.meta.env.BASE_URL || '/');
-          }}
+          onForceRefresh={forceRefresh}
+          onExitKiosk={exitKiosk}
         />
       )}
       {/* Oct 11 client: discreet lock button (bottom-left, start screen only).
           OFF → explains kiosk mode + "Start kiosk mode" (needs the kiosk PIN).
           ON  → kiosk PIN pad to exit. */}
-      {screen.kind === 'welcome' && !showModeSheet && (
+      {/* Dec 24 client: the quick kiosk has it in Admin (one Admin entry); only the classic kiosk keeps this button. */}
+      {CLASSIC && screen.kind === 'welcome' && !showModeSheet && (
         <button onClick={() => setShowModeSheet(true)}
                 className={cxKiosk('fixed bottom-3 left-3 z-40 h-14 w-14 rounded-full flex items-center justify-center text-[24px] active:scale-95',
                                    modeOn ? 'bg-forest/15 text-forest opacity-60' : 'bg-cream text-muted border-2 border-line opacity-50')}
@@ -419,10 +455,11 @@ export function KioskApp() {
  * Admin used to be an underlined link that immediately exited kiosk mode after a
  * text prompt; now it opens a PIN prompt → Admin Panel.
  */
-function HelpOverlay({ onClose, onStartOver, onAdmin }: {
+function HelpOverlay({ onClose, onStartOver, onAdmin, justHelp }: {
   onClose: () => void;
   onStartOver: () => void;
   onAdmin: () => void;
+  justHelp?: boolean;
 }) {
   return (
     <div onClick={onClose}
@@ -447,7 +484,7 @@ function HelpOverlay({ onClose, onStartOver, onAdmin }: {
           </HelpStep>
           <HelpStep n="3" title="What did you bring?">
             Tap <b>Trays</b>, <b>Boxes</b>, <b>Bags</b>, <b>Cases</b> or <b>Containers</b>, then <b>+</b> or <b>−</b>.<br />
-            Pick <b>Fleishig</b>, <b>Milchig</b>, <b>Pareve</b>, <b>Mixed</b> or <b>Not sure</b>. Brought a few kinds? Tap each one.
+            Pick <b>Fleishig</b>, <b>Milchig</b>, <b>Pareve</b>, <b>Produce</b>, <b>Mixed</b> or <b>Not sure</b>. Brought a few kinds? Tap each one.
           </HelpStep>
           <HelpStep n="4" title="Print labels">
             Stick one label on each item. No labels needed? Tap <b>Don't need labels</b>.<br />
@@ -455,19 +492,39 @@ function HelpOverlay({ onClose, onStartOver, onAdmin }: {
           </HelpStep>
         </ol>
 
+        {/* Dec 24 client: the menu on the right side of the quick kiosk. */}
+        {!CLASSIC && (
+          <div data-kiosk-help-menu className="mt-7 rounded-[16px] bg-cream border-2 border-line px-5 py-4">
+            <div className="text-[18px] font-extrabold text-forest">The menu on the right</div>
+            <ul className="mt-2 space-y-[6px] text-[16px] text-ink leading-snug">
+              <li>🚗 <b>Driver</b>: drop off food (the 4 steps above).</li>
+              <li><img src={`${(import.meta as any).env?.BASE_URL ?? '/'}kiosk-volunteer-box.png`} alt="" aria-hidden className="inline h-[1.3em] w-[1.3em] rounded-full align-[-0.25em]" /> <b>Help in the Center</b>: punch in or out for your center shift.</li>
+              <li>🚚 <b>Pickups needed</b>: today's pickups that need a driver. Tap one, tap <b>Accept</b>, type your code.</li>
+              <li>🙋 <b>New Volunteer</b>: leave your name and phone.</li>
+              <li>🏪 <b>New Store</b>: tell us about a store that wants to give food.</li>
+              <li>💬 <b>Feedback</b>: tell the office something.</li>
+              <li>🔐 <b>Admin</b>: office only (PIN). <b>Pantry Stock</b>, <b>Food on the way</b>, and the tablet buttons (kiosk mode, Start over, Refresh, Exit).</li>
+            </ul>
+          </div>
+        )}
+
         <div className="mt-8 text-[15px] text-muted">
           Something not working? That's fine — leave the food and call the office. Our team will look into it.
         </div>
 
         <div className="mt-8 flex flex-wrap items-center justify-end gap-3">
-          <button onClick={onAdmin}
-                  className="bg-cream text-ink border-2 border-line font-extrabold text-[15px] px-5 py-3 rounded-full active:scale-95">
-            Admin
-          </button>
-          <button onClick={onStartOver}
-                  className="bg-paper text-forest border-2 border-forest font-extrabold text-[16px] px-6 py-3 rounded-full active:scale-95">
-            ⌂ Start over
-          </button>
+          {!justHelp && (
+            <>
+              <button onClick={onAdmin}
+                      className="bg-cream text-ink border-2 border-line font-extrabold text-[15px] px-5 py-3 rounded-full active:scale-95">
+                Admin
+              </button>
+              <button onClick={onStartOver}
+                      className="bg-paper text-forest border-2 border-forest font-extrabold text-[16px] px-6 py-3 rounded-full active:scale-95">
+                ⌂ Start over
+              </button>
+            </>
+          )}
           <button onClick={onClose}
                   className="bg-forest text-paper font-extrabold text-[17px] px-8 py-3 rounded-full shadow-lift active:scale-95">
             Got it
@@ -529,10 +586,10 @@ function KioskModeSheet({ secret, modeOn, onCancel, onStarted, onExited }: {
     } catch (e: any) {
       if (e?.status === 401) {
         pinTries.wrong();
-        setErr('Wrong PIN');
+        setErr(pinErrorText(e, 401, 'Wrong PIN')); // Dec 24: the server's message when it sends one
         setWaitLeft(pinTries.waitLeft());
       } else {
-        setErr(e?.message || 'Something went wrong. Try again.');
+        setErr(pinErrorText(e, 401, 'Something went wrong. Try again.')); // Dec 24: e.g. the 5-minute lockout
       }
       setPin('');
     } finally { setBusy(false); }
@@ -611,10 +668,10 @@ function KioskModeSheet({ secret, modeOn, onCancel, onStarted, onExited }: {
               : err && <div className="mt-3 text-[16px] text-clay font-bold text-center">{err}</div>}
             <div className="mt-5 grid grid-cols-3 gap-2">
               {['1','2','3','4','5','6','7','8','9'].map((d) => (
-                <TapButton key={d} disabled={busy || waiting} onTap={() => addDigit(d)} className={btn}>{d}</TapButton>
+                <KeyButton key={d} disabled={busy || waiting} onKey={() => addDigit(d)} className={btn}>{d}</KeyButton>
               ))}
-              <TapButton onTap={backspace} disabled={busy} className={btn} ariaLabel="Delete">⌫</TapButton>
-              <TapButton disabled={busy || waiting} onTap={() => addDigit('0')} className={btn}>0</TapButton>
+              <KeyButton onKey={backspace} disabled={busy} className={btn} ariaLabel="Delete">⌫</KeyButton>
+              <KeyButton disabled={busy || waiting} onKey={() => addDigit('0')} className={btn}>0</KeyButton>
               <button onClick={() => void submit()} disabled={busy || waiting || pin.length < 4}
                       className="h-16 rounded-[14px] bg-forest text-paper text-[20px] font-extrabold active:scale-95 disabled:opacity-40">
                 {busy ? '…' : 'OK'}
@@ -651,7 +708,7 @@ function AdminPinPrompt({ secret, onCancel, onOk }: {
     setBusy(true); setErr(null);
     try { await kiosk.verifyAdminPin(secret, p); onOk(); }
     catch (e: any) {
-      setErr(e?.status === 401 ? 'Wrong PIN.' : (e?.message || 'Something went wrong.'));
+      setErr(pinErrorText(e, 401, 'Something went wrong.')); // Dec 24: the server's message (wrong PIN / lockout)
       setPin('');
     } finally { setBusy(false); }
   }
@@ -684,13 +741,13 @@ function AdminPinPrompt({ secret, onCancel, onOk }: {
         {err && <div className="mt-3 text-[14px] text-clay font-bold text-center">{err}</div>}
         <div className="mt-6 grid grid-cols-3 gap-2">
           {['1','2','3','4','5','6','7','8','9'].map((d) => (
-            <TapButton key={d} onTap={() => addDigit(d)}
-                    className="h-14 rounded-[12px] bg-cream border-2 border-line text-[22px] font-extrabold text-ink">{d}</TapButton>
+            <KeyButton key={d} onKey={() => addDigit(d)}
+                    className="h-14 rounded-[12px] bg-cream border-2 border-line text-[22px] font-extrabold text-ink">{d}</KeyButton>
           ))}
-          <TapButton onTap={backspace}
-                  className="h-14 rounded-[12px] bg-cream border-2 border-line text-[16px] font-extrabold text-ink">⌫</TapButton>
-          <TapButton onTap={() => addDigit('0')}
-                  className="h-14 rounded-[12px] bg-cream border-2 border-line text-[22px] font-extrabold text-ink">0</TapButton>
+          <KeyButton onKey={backspace}
+                  className="h-14 rounded-[12px] bg-cream border-2 border-line text-[16px] font-extrabold text-ink">⌫</KeyButton>
+          <KeyButton onKey={() => addDigit('0')}
+                  className="h-14 rounded-[12px] bg-cream border-2 border-line text-[22px] font-extrabold text-ink">0</KeyButton>
           <button onClick={onCancel}
                   className="h-14 rounded-[12px] bg-paper border-2 border-line text-[13px] font-bold text-muted active:scale-95">Cancel</button>
         </div>
@@ -1097,10 +1154,10 @@ function Signin({ secret, onSigned, onAdminPick, onNamePick, onPickupPick, onWal
 
 function KeyBtn({ onClick, children, muted }: { onClick: () => void; children: React.ReactNode; muted?: boolean }) {
   return (
-    <TapButton onTap={onClick}
-               className={`h-20 rounded-[16px] text-[32px] font-extrabold border-[2px] transition-transform ${muted ? 'bg-paper border-line text-muted' : 'bg-paper border-line text-ink'}`}>
+    <KeyButton onKey={onClick} /* Dec 24 client: one tap = one digit */
+               className={`h-20 rounded-[16px] text-[32px] font-extrabold border-[2px] ${muted ? 'bg-paper border-line text-muted' : 'bg-paper border-line text-ink'}`}>
       {children}
-    </TapButton>
+    </KeyButton>
   );
 }
 
